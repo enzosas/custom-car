@@ -3,25 +3,26 @@
 // Tudo em unidades do SI: comprimentos em metros, tempo em segundos, massas não aparecem (se cancelam). Para ficar
 // legível, velocidades do carro vêm em km/h e giros em graus/s (a física converte na entrada).
 
+// ajustes técnicos que não aparecem aqui (decolagem nas cristas, rastro de pneu, giro em baixa velocidade,
+// recuperação da aderência) ficam em FIS, no Veiculo.ts
 const FISICA_BASE = {
+    // motor e freio
     aceleracao: 10.8,             // m/s²: aceleração do motor partindo do zero (cai perto da velocidade máxima)
     frenagem: 14.4,               // m/s²: desaceleração do freio (e da ré trocando de sentido)
     velMaxKmh: 151.2,             // km/h
     velMaxReKmh: 43.2,            // km/h: velocidade máxima de ré
-    giroGrausS: 103.13,            // graus/s: rotação do carro com o volante todo virado
-    velGiroTotalKmh: 10.8,        // km/h: abaixo disso o carro gira menos (parado não gira)
-    tempoVolante: 0.658,           // s: quanto o volante demora para responder (constante de tempo)
-    tempoDeslizePista: 0.547,      // s: quanto o deslize lateral demora para morrer com os pneus agarrando
-    tempoDeslizeFreioMao: 1.103,   // s: o mesmo com o freio de mão puxado (maior = drift mais longo)
-    tempoRecuperacaoGrip: 0.825,   // s: quanto a aderência demora para voltar depois de soltar o freio de mão
     perdaPontoMorto: 0.066,       // 1/s: fração da velocidade perdida por segundo sem acelerar nem frear
-    velocidadePulo: 5.66,         // m/s: velocidade para cima no pulo com carga cheia (1,6 m de altura)
-    gravidade: 9.81,              // m/s²
+    // direção
+    giroGrausS: 103.13,           // graus/s: rotação do carro com o volante todo virado
+    tempoVolante: 0.658,          // s: quanto o volante demora para responder (constante de tempo)
+    aderenciaLateral: 1.828,      // 1/s: quanto do deslize lateral os pneus corrigem por segundo (maior = gruda mais;
+                                  // o deslize cai como e^(-1,828·t): metade em 0,38 s, quase todo em 1,6 s)
+    aderenciaFreioMao: 0.5,       // fração da aderência lateral que sobra com o freio de mão (menor = drift mais longo)
+    // pulo
+    alturaPulo: 1.633,            // m: altura do pulo com carga cheia (a gravidade muda só o tempo no ar)
     fatorPuloMinimo: 0.55,        // fração da velocidade do pulo sem carga
     tempoCargaPulo: 0.6,          // s: tempo segurando para a carga cheia
-    compressaoPulo: 0.14,         // m: quanto a carroceria afunda ao segurar o pulo (carga cheia)
-    limiarDecolagemKmh: 3.6,      // km/h: numa crista, quanto o chão pode "fugir" para baixo antes de o carro sair do chão
-    limiarDriftRastroKmh: 19.44,  // km/h: deslize lateral a partir do qual o pneu deixa rastro
+    gravidade: 9.81,              // m/s²
 };
 
 /**

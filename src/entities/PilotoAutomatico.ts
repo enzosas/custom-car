@@ -10,7 +10,7 @@ const UNIDADE_ANTIGA = 10;
 
 import { GAME_CONFIG } from '@/core/config';
 import { clamp, normalizarAngulo as angulo, radians } from '@/graphics/Mat4';
-import { gripPorFrame, type Veiculo } from './Veiculo';
+import { FIS, gripDeAderencia, type Veiculo } from './Veiculo';
 import { PASSO, type Estrada } from '@/world/Estrada';
 
 type V2 = { x: number; y: number };
@@ -84,7 +84,7 @@ export class PilotoAutomatico {
         const K = UNIDADE_ANTIGA;
         const porFrame = (kmh: number) => kmh / 3.6 * K / 60;         // km/h -> unidades antigas por frame
         const velMax = porFrame(fis.velMaxKmh);
-        const velGiroTotal = Math.max(0.001, porFrame(fis.velGiroTotalKmh));
+        const velGiroTotal = FIS.velGiroTotal * K / 60;               // m/s -> unidades antigas por frame
         const frenagem = fis.frenagem * K / 3600;                      // m/s² -> unidades antigas por frame²
         const velMinCurva = porFrame(pConf.velMinCurvaKmh);
         const lookaheadPorVel = pConf.antecipacaoTempo * 60;           // s -> frames: lookahead = base + vel * frames
@@ -98,7 +98,7 @@ export class PilotoAutomatico {
         const yaw = veiculo.getYawAngle();
 
         const omegaMax = Math.max(1e-4, radians(fis.giroGrausS) / 60);  // rad por frame
-        const grip = Math.max(1e-4, gripPorFrame(fis.tempoDeslizePista));
+        const grip = Math.max(1e-4, gripDeAderencia(fis.aderenciaLateral));
 
         // estimativa do esterçamento real (a interpolação do volante cria atraso)
         if (this.temYawAnterior) {

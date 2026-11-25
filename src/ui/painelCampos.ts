@@ -86,25 +86,28 @@ export const ABAS: AbaDef[] = [
   {
     titulo: 'carro config 2', secoes: [
       {
-        titulo: 'fisica', caminho: ['carro', 'fisica'], campos: [
+        titulo: 'motor e freio', caminho: ['carro', 'fisica'], campos: [
           { nome: 'aceleracao', apresentacao: 'aceleracao', unidade: 'm/s²', tipo: 'float' },
           { nome: 'frenagem', apresentacao: 'frenagem', unidade: 'm/s²', tipo: 'float' },
           { nome: 'velMaxKmh', apresentacao: 'velocidade maxima', unidade: 'km/h', tipo: 'float' },
           { nome: 'velMaxReKmh', apresentacao: 'velocidade maxima de re', unidade: 'km/h', tipo: 'float' },
-          { nome: 'giroGrausS', apresentacao: 'giro', unidade: 'graus/s', tipo: 'float' },
-          { nome: 'velGiroTotalKmh', apresentacao: 'velocidade para giro total', unidade: 'km/h', tipo: 'float' },
-          { nome: 'tempoVolante', apresentacao: 'resposta do volante', unidade: 's', tipo: 'float' },
-          { nome: 'tempoDeslizePista', apresentacao: 'fim do deslize lateral', unidade: 's', tipo: 'float' },
-          { nome: 'tempoDeslizeFreioMao', apresentacao: 'deslize com freio de mao', unidade: 's', tipo: 'float' },
-          { nome: 'tempoRecuperacaoGrip', apresentacao: 'recuperacao da aderencia', unidade: 's', tipo: 'float' },
           { nome: 'perdaPontoMorto', apresentacao: 'perda em ponto morto', unidade: '1/s', tipo: 'float' },
-          { nome: 'velocidadePulo', apresentacao: 'velocidade do pulo', unidade: 'm/s', tipo: 'float' },
-          { nome: 'gravidade', apresentacao: 'gravidade', unidade: 'm/s²', tipo: 'float' },
+        ]
+      },
+      {
+        titulo: 'direcao', caminho: ['carro', 'fisica'], campos: [
+          { nome: 'giroGrausS', apresentacao: 'giro', unidade: 'graus/s', tipo: 'float' },
+          { nome: 'tempoVolante', apresentacao: 'resposta do volante', unidade: 's', tipo: 'float' },
+          { nome: 'aderenciaLateral', apresentacao: 'aderencia lateral', unidade: '1/s', tipo: 'float' },
+          { nome: 'aderenciaFreioMao', apresentacao: 'aderencia com freio de mao', percentual: true, tipo: 'float', min: 0, max: 1 },
+        ]
+      },
+      {
+        titulo: 'pulo', caminho: ['carro', 'fisica'], campos: [
+          { nome: 'alturaPulo', apresentacao: 'altura do pulo', unidade: 'm', tipo: 'float' },
           { nome: 'fatorPuloMinimo', apresentacao: 'pulo minimo', percentual: true, tipo: 'float' },
           { nome: 'tempoCargaPulo', apresentacao: 'tempo de carga do pulo', unidade: 's', tipo: 'float' },
-          { nome: 'compressaoPulo', apresentacao: 'compressao do pulo', unidade: 'm', tipo: 'float' },
-          { nome: 'limiarDecolagemKmh', apresentacao: 'limiar de decolagem', unidade: 'km/h', tipo: 'float' },
-          { nome: 'limiarDriftRastroKmh', apresentacao: 'limiar do rastro de drift', unidade: 'km/h', tipo: 'float' },
+          { nome: 'gravidade', apresentacao: 'gravidade', unidade: 'm/s²', tipo: 'float' },
         ]
       },
       {

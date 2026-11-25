@@ -105,6 +105,21 @@ const kmhParaMs = (kmh: number) => kmh / 3.6;
  */
 export const gripPorFrame = (tempoDeslize: number) => (tempoDeslize > 0 ? 1 - Math.exp(-1 / (60 * tempoDeslize)) : 1);
 
+/**
+ * A mesma fração por quadro, a partir da aderência lateral da config (1/s): o deslize cai como e^(-aderência·t), ou seja,
+ * perde essa fração do valor por segundo. Maior = mais aderência. Exportada para o piloto automático.
+ */
+export const gripDeAderencia = (aderenciaLateral: number) => 1 - Math.exp(-Math.max(0, aderenciaLateral) / 60);
+
+/** ajustes internos da física do carro (saíram do painel: são detalhes técnicos, não algo que se ajusta jogando) */
+export const FIS = {
+    velGiroTotal: 3.0,            // m/s: abaixo disso o carro gira menos (parado não gira). Usado também pelo piloto
+    tempoRecuperacaoGrip: 0.825,  // s: quanto a aderência demora para voltar depois de soltar o freio de mão
+    limiarDecolagem: 1.0,         // m/s: numa crista, quanto o chão pode "fugir" para baixo antes de o carro sair do chão
+                                  // (tolerância para as quinas entre os triângulos do terreno)
+    limiarRastro: 5.4,            // m/s: deslize lateral a partir do qual o pneu deixa rastro (efeito visual)
+};
+
 /** uma mola amortecida: posição e velocidade (ver integrarMola) */
 interface Mola { x: number; v: number }
 const mola = (): Mola => ({ x: 0, v: 0 });
@@ -188,13 +203,15 @@ export class Veiculo {
             velMax: Math.max(0.01, kmhParaMs(fis.velMaxKmh)),
             velMaxRe: Math.abs(kmhParaMs(fis.velMaxReKmh)),
             giro: radians(fis.giroGrausS),
-            velGiroTotal: Math.max(0.001, kmhParaMs(fis.velGiroTotalKmh)),
+            velGiroTotal: FIS.velGiroTotal,
             gravidade: Math.max(0, fis.gravidade),
-            velocidadePulo: fis.velocidadePulo,
-            limiarDecolagem: kmhParaMs(fis.limiarDecolagemKmh),
-            limiarDrift: Math.max(0.01, kmhParaMs(fis.limiarDriftRastroKmh)),
-            gripPista: gripPorFrame(fis.tempoDeslizePista),
-            gripFreioMao: gripPorFrame(fis.tempoDeslizeFreioMao),
+            // velocidade para cima que leva o carro à altura do pulo: v = √(2·g·h). Assim a gravidade muda só o tempo no ar
+            velocidadePulo: Math.sqrt(2 * Math.max(0, fis.gravidade) * Math.max(0, fis.alturaPulo)),
+            limiarDecolagem: FIS.limiarDecolagem,
+            limiarDrift: FIS.limiarRastro,
+            gripPista: gripDeAderencia(fis.aderenciaLateral),
+            // com o freio de mão, a aderência cai para esta fração da normal
+            gripFreioMao: gripDeAderencia(fis.aderenciaLateral) * clamp(fis.aderenciaFreioMao, 0, 1),
         };
     }
 
@@ -213,7 +230,7 @@ export class Veiculo {
         this.pulo = estadoPuloInicial();
         this.rodas = estadoRodasInicial(this.config.carro.rodas.raio);
         this.fisica.position = v3(0, this.rodas.radius, 0);
-        this.fisica.currentGrip = gripPorFrame(this.config.carro.fisica.tempoDeslizePista);
+        this.fisica.currentGrip = gripDeAderencia(this.config.carro.fisica.aderenciaLateral);
         this.modelMatrix = Mat4.translation(this.fisica.position);
     }
 
@@ -241,7 +258,7 @@ export class Veiculo {
     /** altura da carroceria: a mola puxa para a posição normal, ou para baixo enquanto o pulo é carregado */
     private atualizarAltura(dt: number) {
         const limiteSup = this.limiteCompressao();
-        const maxComp = clamp(this.config.carro.fisica.compressaoPulo, 0, limiteSup);
+        const maxComp = limiteSup;                            // carregando o pulo, o carro agacha até o fim do curso
         const alvo = (!this.pulo.noAr && this.pulo.segurando) ? maxComp * this.pulo.carga : 0;
         const { k, c } = this.molaSuspensao();
         integrarMola(this.suspensao.altura, alvo, k, c, dt, -limiteSup, limiteSup);
@@ -381,10 +398,10 @@ export class Veiculo {
 
     // ---------- atrito lateral / drift ----------
     private atualizarAtritoELateral(dt: number, handbrake: boolean, throttle: number) {
-        const fis = this.config.carro.fisica, par = this.parametros(), f = this.fisica;
+        const par = this.parametros(), f = this.fisica;
 
         f.currentGrip = handbrake ? par.gripFreioMao
-            : mix(f.currentGrip, par.gripPista, fatorTempo(dt, fis.tempoRecuperacaoGrip));
+            : mix(f.currentGrip, par.gripPista, fatorTempo(dt, FIS.tempoRecuperacaoGrip));
 
         const velTotal = len(f.velocity);
         const deslizeLateral = Math.abs(f.lateralSpeed);
