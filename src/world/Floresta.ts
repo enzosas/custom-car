@@ -147,7 +147,8 @@ export class Floresta {
                 if (isShadowPass && distSq > raioSombraSq) continue;
                 if (!isShadowPass && distSq > raioVisaoSq) continue;
                 const k = this.calcularLOD(distSq, limites);
-                lotes[k].set(M.subarray(i * 16, i * 16 + 16), contagem[k] * 16);
+                const lote = lotes[k], o = contagem[k] * 16, m = i * 16;   // cópia à mão: subarray criaria um objeto por árvore
+                for (let j = 0; j < 16; ++j) lote[o + j] = M[m + j];
                 contagem[k]++;
             }
         }

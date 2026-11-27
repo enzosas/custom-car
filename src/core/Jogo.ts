@@ -10,6 +10,8 @@ import { CarroVisual } from '@/entities/CarroVisual';
 import { EfeitosDrift } from '@/entities/EfeitosDrift';
 import { lerpFactorDt, Mat4, Y_AXIS } from '@/graphics/Mat4';
 import { sementeAleatoria } from './Random';
+import { MonitorEngasgos } from './MonitorEngasgos';
+import { RitmoQuadros } from './RitmoQuadros';
 import { geometriaDe } from '@/graphics/Malha';
 import { Renderer } from '@/graphics/Renderer';
 import { tirarPerfilEstilo, aplicarPerfilEstilo } from './perfilEstilo';
@@ -110,6 +112,10 @@ export class Jogo {
     private painelAlterado = false;
 
     private fps = { t: 0, n: 0, v: 0 };
+    private readonly monitor = new MonitorEngasgos();
+    private readonly ritmo = new RitmoQuadros();
+    private readonly efeitosDireita = new THREE.Vector3();
+    private readonly efeitosCima = new THREE.Vector3();
     private camOffsetX = 0;
     private camOffsetY = 0;
 
@@ -430,9 +436,18 @@ export class Jogo {
         this.efeitos.setVisivel(true);
     }
 
-    private loop = () => {
+    /**
+     * `agoraMs`: o horário que o requestAnimationFrame entrega, o do início do quadro (alinhado à atualização da tela).
+     * Medir com performance.now() aqui dentro somava ao dt o atraso variável com que o navegador chama o callback:
+     * o carro andava um pouco mais num quadro e um pouco menos no outro, mesmo com a tela a 60 Hz cravados, e a
+     * câmera (que segue o carro com suavização) deixava isso à mostra como tremida.
+     */
+    private loop = (agoraMs?: number) => {
         if (!this.rodando) return;
         this.rafId = requestAnimationFrame(this.loop);
+
+        const agora = agoraMs ?? performance.now();
+        if (!this.ritmo.deveDesenhar(agora)) return;   // tela rápida: este quadro fica de fora para manter o ritmo constante
 
         this.trabalhoPesadoNoFrame = false;
         const w = window.innerWidth, h = window.innerHeight;
@@ -456,18 +471,30 @@ export class Jogo {
             this.carro.setWireframe(this.wireframe);
         }
         if (Entrada.teclaUmaVez('KeyR')) this.reposicionarCarro();
+        if (Entrada.teclaUmaVez('F9')) this.monitor.alternar();
 
         const { throttle, steer, handbrake, carregandoPulo } = this.controle.ler(this.veiculo, this.world.estrada, this.mouseSobreUI);
         this.veiculo.setSegurandoPulo(carregandoPulo);
 
-        const thisTime = performance.now() / 1000;
-        let deltaTime = thisTime - this.lastTime;
+        const thisTime = agora / 1000;
+        let deltaTime = Math.max(0, thisTime - this.lastTime);
         this.lastTime = thisTime;
-        this.renderizador.ajustarResolucao(deltaTime);   // resolução dinâmica: usa o tempo real do frame
+        const passoAntes = this.ritmo.passo;
+        this.ritmo.desenhou(agora, deltaTime * 1000);
+        const mon = this.monitor;
+        mon.inicio(deltaTime * 1000);
+        const escalaAntes = this.renderizador.getEscalaResolucao();
+        // resolução dinâmica: usa o tempo real do frame e o ritmo escolhido (só conta quadros perdidos quando o ritmo não
+        // tem mais como desacelerar, senão os dois reagiriam aos mesmos atrasos)
+        this.renderizador.ajustarResolucao(deltaTime, this.ritmo.alvoMs(), !this.ritmo.podeDesacelerar());
+        const escalaDepois = this.renderizador.getEscalaResolucao();
+        mon.marca('resolucao');
         deltaTime = Math.min(deltaTime, 0.05);
 
         this.veiculo.update(deltaTime, throttle, steer, handbrake, this.world.alturaSuperficie);
+        mon.marca('fisica');
         { const pc = this.veiculo.getPosicao(); this.world.atualizarChunks(pc.x, pc.z); }
+        mon.marca('mundo');
         this.efeitos.atualizar(deltaTime);
 
         if (this.painelAlterado) {
@@ -476,6 +503,7 @@ export class Jogo {
         }
 
         this.processarTrabalhoPendente();
+        mon.marca('painel');
 
         const mouseSobreUI = this.mouseSobreUI;
         const scroll = Entrada.consumirScroll();
@@ -527,6 +555,7 @@ export class Jogo {
         this.renderizador.sincronizarLuzes(this.atm);
         this.ceu.atualizar(deltaTime, this.renderizador.camera.position, this.atm, cc);
         const lightDir = this.lightDirTmp.set(this.atm.dirLuz[0], this.atm.dirLuz[1], this.atm.dirLuz[2]);
+        mon.marca('camera/ceu');
 
         this.carro.atualizar();
 
@@ -536,6 +565,7 @@ export class Jogo {
             this.forcarSombra = false;
             this.renderizarSombra(lightDir, this.veiculo.getPosicao());
         }
+        mon.marca('sombra');
         // a sombra é relativa: a matriz usada na tela depende da posição da câmera, então é refeita todo frame
         this.renderizador.sombra.atualizarParaCamera(this.renderizador.camera.position);
         this.world.atualizarFlorestaLods(this.renderizador.camera.position, false);
@@ -545,15 +575,30 @@ export class Jogo {
 
         // no estilo PS2 a grama é textura no chão (como no GT4): os tufos 3D não são desenhados nem selecionados
         const nG = this.world.estiloPS2 ? 0 : this.world.grama.selecionar(this.renderizador.camera.position, false, this.world.gramaLote, this.world.gramaLoteCor);
-        this.world.atualizarGrama();
+        this.world.atualizarGrama(nG);
         this.world.gramaMesh.count = nG;
+        mon.marca('arvores/grama');
 
         const e = this.renderizador.camera.matrixWorld.elements;
-        this.efeitos.atualizarGeometria(new THREE.Vector3(e[0], e[1], e[2]), new THREE.Vector3(e[4], e[5], e[6]));
+        this.efeitosDireita.set(e[0], e[1], e[2]); this.efeitosCima.set(e[4], e[5], e[6]);
+        this.efeitos.atualizarGeometria(this.efeitosDireita, this.efeitosCima);
+        mon.marca('efeitos');
 
         this.renderizador.renderer.setRenderTarget(null);
         this.renderizador.render();
+        mon.marca('desenho');
         this.atualizarHud(thisTime);
+        if (mon.ligado) {
+            const extras: string[] = [];
+            if (this.world.ultimaEtapa > 0) extras.push(`montou parte de chunk: ${this.world.ultimaEtapaDesc}`);
+            if (escalaDepois !== escalaAntes) extras.push(`resolução dinâmica mudou: ${escalaAntes} -> ${escalaDepois}`);
+            if (this.ritmo.passo !== passoAntes) {
+                const fps = (p: number) => (1000 / (p * this.ritmo.intervaloTela)).toFixed(0);
+                console.info(`[engasgos] ritmo: tela de ${fps(1)} Hz, desenhando a ${fps(this.ritmo.passo)} fps (era ${fps(passoAntes)})`);
+            }
+            if (this.trabalhoPesadoNoFrame) extras.push('mudança do painel refez terreno/vegetação');
+            mon.fim(extras.join('; '));
+        }
 
         if (this.trabalhoPesadoNoFrame) this.lastTime = performance.now() / 1000 - 1 / 60;
     };

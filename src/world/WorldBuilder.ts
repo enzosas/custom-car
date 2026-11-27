@@ -10,10 +10,18 @@ import { CAMADA_ARVORE_PS2 } from '@/graphics/ShadowMap';
 import { definirEstiloMaterial } from '@/graphics/materialPrincipal';
 import { texturasChao, texturaArvores, carregarTexturaArvores, definirTexturaArvores, carregarTexturaGrama, definirTexturaGrama, texturaSuperficies, carregarTexturaSuperficies, carregarTexturaTerra, definirTexturaSuperficies, TILE_CHAO } from '@/graphics/texturasPS2';
 
-/** chunks novos montados por frame enquanto o carro anda (carga inicial e mudanças do painel montam tudo de uma vez) */
-const CHUNKS_POR_FRAME = 3;
-/** ...e também limitados por tempo: um chunk com a pista dentro custa ~10-20 ms, então para de montar quando passa disso (sempre faz ao menos 1) */
-const ORCAMENTO_MS = 6;
+/**
+ * Com o carro andando, a montagem do mundo faz UMA etapa por frame: as faixas de um chunk perto do carro, ou o terreno
+ * de um chunk novo, ou as árvores de um, ou a grama de um. Cada etapa custa uns 1-6 ms; antes iam até 3 chunks inteiros
+ * (terreno + vegetação) no mesmo frame, 10-20 ms, a cada fronteira de chunk, e isso aparecia como engasgo. Os chunks novos
+ * nascem a ~1,5 km do carro, dentro da neblina, então a vegetação chegar uns frames depois não se vê; atravessar uma
+ * fronteira pede umas 30 etapas, meio segundo, e a próxima fronteira está a ~480 m. A carga inicial e as mudanças do
+ * painel (orçamento infinito) montam tudo de uma vez.
+ */
+const ETAPAS_POR_FRAME = 1;
+
+/** parte da montagem de um chunk que fica para os frames seguintes */
+interface VegetacaoPendente { chave: string; cx: number; cz: number; at: AtributosChunk; tipo: 'arvores' | 'grama' }
 
 /** marcações da pista só nos chunks bem perto do carro (distância² em chunks): longe elas têm menos de 1 pixel e só cintilam */
 const MARCACAO_D2_CRIA = 2;
@@ -40,6 +48,10 @@ export class WorldBuilder {
     public florestaMeshesPS2: THREE.InstancedMesh[][] = [[], [], [], []];
     public florestaLotes: Float32Array[] = [];
     private florestaAttrs: THREE.InstancedBufferAttribute[] = [];
+    // o passe de sombra tem buffers próprios: reescrever no mesmo frame o buffer que a GPU acabou de usar no mapa de
+    // sombra obriga o driver a esperar (ou copiar) antes de desenhar a tela, o que aparece como engasgo
+    private florestaLotesSombra: Float32Array[] = [];
+    private florestaAttrsSombra: THREE.InstancedBufferAttribute[] = [];
     private florestaCap = 0;
 
     private gramaAttr!: THREE.InstancedBufferAttribute;
@@ -61,6 +73,11 @@ export class WorldBuilder {
     private ultCx = NaN;
     private ultCz = NaN;
     private faltaConstruir = true;
+    private vegetacaoFila: VegetacaoPendente[] = [];
+    /** quantas etapas de montagem o último atualizarChunks fez (monitor de engasgos) */
+    public ultimaEtapa = 0;
+    /** o que foi montado no último atualizarChunks, com o tempo de cada parte (monitor de engasgos) */
+    public ultimaEtapaDesc = '';
     private marcasPendentes = false;          // há chunks perto do carro ainda sem faixas (criadas aos poucos)
 
     /** estilo visual ativo (false = low poly, true = PS2); quem decide é o Jogo, via definirEstilo */
@@ -203,6 +220,7 @@ export class WorldBuilder {
         this.livres = [];
         this.floresta.limpar();
         this.grama.limpar();
+        this.vegetacaoFila = [];
         this.faltaConstruir = true;
     }
 
@@ -217,7 +235,8 @@ export class WorldBuilder {
      * Cria as marcações dos chunks com pista que estão perto do carro e remove as dos que ficaram longe
      * (com histerese). `ccx`/`ccz` são o chunk do carro; cria no máximo `limite` por chamada (o resto fica pendente).
      */
-    private atualizarMarcas(ccx: number, ccz: number, limite: number) {
+    /** cria até `limite` malhas de faixas (devolve quantas criou) e descarta as que ficaram longe */
+    private atualizarMarcas(ccx: number, ccz: number, limite: number): number {
         const tam = this.terreno.tamanhoChunk;
         const ligado = !!this.config.estrada.estrada.marcacoes;
         let criadas = 0;
@@ -239,6 +258,7 @@ export class WorldBuilder {
                 this.removerMarcas(ch);
             }
         }
+        return criadas;
     }
 
     /** descarta as marcações atuais e deixa o próximo atualizarChunks refazê-las (mudança de config das linhas) */
@@ -265,6 +285,7 @@ export class WorldBuilder {
         this.chunks.clear();
         this.floresta.limpar();
         this.grama.limpar();
+        this.vegetacaoFila = [];
         this.ultCx = NaN; this.ultCz = NaN;
         this.faltaConstruir = true;
     }
@@ -292,7 +313,7 @@ export class WorldBuilder {
         return mesh;
     }
 
-    private construirChunk(cx: number, cz: number) {
+    private construirChunk(cx: number, cz: number, adiarVegetacao: boolean) {
         const tam = this.terreno.tamanhoChunk;
         this.terreno.preencherChunk(cx, cz, this.scratchPos);
 
@@ -337,15 +358,24 @@ export class WorldBuilder {
         const chave = `${cx},${cz}`;
         this.chunks.set(chave, { mesh, pooled: !malha, cx, cz, marcas: null, at });
 
-        // a vegetação nasce junto com o chunk (sorteio determinístico por chunk)
-        this.floresta.adicionarChunk(chave, cx, cz, tam, this.terreno, this.estrada, at);
-        this.grama.adicionarChunk(chave, cx, cz, tam, this.terreno, this.estrada, at);
+        // a vegetação (sorteio determinístico por chunk) vem junto ou, com o carro andando, nos frames seguintes
+        const arvores: VegetacaoPendente = { chave, cx, cz, at, tipo: 'arvores' };
+        const grama: VegetacaoPendente = { ...arvores, tipo: 'grama' };
+        if (adiarVegetacao) this.vegetacaoFila.push(arvores, grama);
+        else { this.plantar(arvores); this.plantar(grama); }
+    }
+
+    private plantar(v: VegetacaoPendente) {
+        const alvo = v.tipo === 'arvores' ? this.floresta : this.grama;
+        alvo.adicionarChunk(v.chave, v.cx, v.cz, this.terreno.tamanhoChunk, this.terreno, this.estrada, v.at);
     }
 
     /** garante buffers de instância grandes o bastante para tudo que está carregado (com folga, para não realocar a cada chunk) */
     private garantirCapacidades() {
-        this.garantirCapacidadeFloresta(Math.max(1, Math.ceil(this.floresta.quantidade * 1.25) + 256));
-        this.garantirCapacidadeGrama(Math.max(1, Math.ceil(this.grama.quantidade * 1.25) + 256));
+        if (this.floresta.quantidade > this.florestaCap || this.florestaAttrs.length !== 4)
+            this.garantirCapacidadeFloresta(Math.ceil(this.floresta.quantidade * 1.5) + 256);
+        if (this.grama.quantidade > this.gramaCap || !this.gramaAttr)
+            this.garantirCapacidadeGrama(Math.ceil(this.grama.quantidade * 1.5) + 256);
     }
 
     /**
@@ -353,13 +383,14 @@ export class WorldBuilder {
      * longe (com histerese, para não oscilar na borda) e monta até `orcamento` dos que faltam, do mais
      * perto para o mais longe. Devolve quantos montou.
      */
-    atualizarChunks(x: number, z: number, orcamento = CHUNKS_POR_FRAME): number {
+    atualizarChunks(x: number, z: number, orcamento = ETAPAS_POR_FRAME): number {
+        this.ultimaEtapa = 0; this.ultimaEtapaDesc = '';
         this.prepararGrade();
         const tam = this.terreno.tamanhoChunk;
         if (tam !== this.gradeTamanho) { this.liberarTodos(); this.gradeTamanho = tam; }
 
         const ccx = Math.floor(x / tam), ccz = Math.floor(z / tam);
-        if (ccx === this.ultCx && ccz === this.ultCz && !this.faltaConstruir && !this.marcasPendentes) return 0;
+        if (ccx === this.ultCx && ccz === this.ultCz && !this.faltaConstruir && !this.marcasPendentes && this.vegetacaoFila.length === 0) return 0;
         this.ultCx = ccx; this.ultCz = ccz;
 
         const R = this.terreno.raioChunks;
@@ -377,6 +408,7 @@ export class WorldBuilder {
                 this.chunks.delete(chave);
                 this.floresta.remover(chave);
                 this.grama.remover(chave);
+                this.vegetacaoFila = this.vegetacaoFila.filter((v) => v.chave !== chave);
             }
         }
 
@@ -390,16 +422,32 @@ export class WorldBuilder {
         }
         faltando.sort((a, b) => a.d - b.d);
 
+        // prioridade: faixas (perto do carro, visíveis) > terreno novo (do mais perto para o mais longe) > vegetação
+        const tudo = !Number.isFinite(orcamento);
+        const desc: string[] = [];
+        const medir = (nome: string, f: () => void) => {
+            if (tudo) { f(); return; }
+            const t = performance.now(); f(); desc.push(`${nome} ${(performance.now() - t).toFixed(1)} ms`);
+        };
+        let etapas = 0;
+        if (!tudo) medir('faixas', () => { etapas = this.atualizarMarcas(ccx, ccz, orcamento); });
+        if (etapas === 0) desc.length = 0;
         let feitos = 0;
-        const t0 = performance.now(), limitarTempo = Number.isFinite(orcamento);
         for (const f of faltando) {
-            if (feitos >= orcamento) break;
-            if (limitarTempo && feitos > 0 && performance.now() - t0 > ORCAMENTO_MS) break;
-            this.construirChunk(f.cx, f.cz);
-            feitos++;
+            if (etapas >= orcamento) break;
+            medir('terreno', () => this.construirChunk(f.cx, f.cz, !tudo));
+            feitos++; etapas++;
         }
         this.faltaConstruir = faltando.length > feitos;
-        this.atualizarMarcas(ccx, ccz, Number.isFinite(orcamento) ? 1 : Infinity);   // 1 chunk de faixas por vez, para não somar ao custo do terreno
+        while (this.vegetacaoFila.length > 0 && etapas < orcamento) {
+            const v = this.vegetacaoFila.shift()!;
+            medir(v.tipo, () => this.plantar(v));
+            etapas++;
+        }
+        // depois do terreno: na carga (tudo) cria as faixas de todos os chunks que acabaram de nascer; com o carro andando
+        // (limite 0) só marca como pendentes as que faltam, para o próximo frame criá-las
+        this.ultimaEtapa = etapas; this.ultimaEtapaDesc = desc.join(', ');
+        this.atualizarMarcas(ccx, ccz, tudo ? Infinity : 0);
         this.garantirCapacidades();
         return feitos;
     }
@@ -436,6 +484,7 @@ export class WorldBuilder {
     regerarVegetacao() {
         this.floresta.limpar();
         this.grama.limpar();
+        this.vegetacaoFila = [];   // os chunks pendentes também entram no laço abaixo
         const tam = this.terreno.tamanhoChunk;
         for (const [chave, ch] of this.chunks) {
             this.floresta.adicionarChunk(chave, ch.cx, ch.cz, tam, this.terreno, this.estrada, ch.at);
@@ -488,14 +537,27 @@ export class WorldBuilder {
         if (qtd <= this.florestaCap && this.florestaAttrs.length === 4) return;
         this.florestaCap = Math.max(qtd, this.florestaCap);
         this.florestaLotes = []; this.florestaAttrs = [];
-        for (let k = 0; k < 4; ++k) {
-            const arr = new Float32Array(this.florestaCap * 16);
-            const attr = new THREE.InstancedBufferAttribute(arr, 16);
+        this.florestaLotesSombra = []; this.florestaAttrsSombra = [];
+        const novo = () => {
+            const attr = new THREE.InstancedBufferAttribute(new Float32Array(this.florestaCap * 16), 16);
             attr.setUsage(THREE.DynamicDrawUsage);
-            this.florestaLotes.push(arr); this.florestaAttrs.push(attr);
+            return attr;
+        };
+        for (let k = 0; k < 4; ++k) {
+            const attr = novo(), attrSombra = novo();
+            this.florestaLotes.push(attr.array as Float32Array); this.florestaAttrs.push(attr);
+            this.florestaLotesSombra.push(attrSombra.array as Float32Array); this.florestaAttrsSombra.push(attrSombra);
             for (const mesh of this.florestaMeshes[k]) mesh.instanceMatrix = attr;
             for (const mesh of this.florestaMeshesPS2[k]) mesh.instanceMatrix = attr;
         }
+    }
+
+    /** marca para envio à GPU só o trecho usado do buffer (o buffer inteiro tem folga e chega a vários MB) */
+    private static enviar(attr: THREE.BufferAttribute, usados: number) {
+        if (usados <= 0) return;
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0, usados * attr.itemSize);
+        attr.needsUpdate = true;
     }
 
     garantirCapacidadeGrama(qtd: number) {
@@ -512,23 +574,29 @@ export class WorldBuilder {
         this.gramaMesh.instanceColor = this.gramaCorAttr;
     }
 
-    atualizarGrama() {
-        if (this.gramaAttr) this.gramaAttr.needsUpdate = true;
-        if (this.gramaCorAttr) this.gramaCorAttr.needsUpdate = true;
+    /** `n`: quantos tufos a seleção deste frame escreveu no lote */
+    atualizarGrama(n: number) {
+        if (this.gramaAttr) WorldBuilder.enviar(this.gramaAttr, n);
+        if (this.gramaCorAttr) WorldBuilder.enviar(this.gramaCorAttr, n);
     }
 
     atualizarFlorestaLods(ref: { x: number; y: number; z: number }, sombraPass: boolean) {
         const ps2 = this.estiloPS2;
         // no passe de sombra o estilo PS2 também seleciona: os cartões entram no mapa pela segunda passada
         // (material de profundidade com alpha test; ver Jogo.renderizarSombra). A seleção do quadro principal refaz tudo.
-        const cont = this.floresta.selecionar(ref, sombraPass, this.florestaLotes);
+        const lotes = sombraPass ? this.florestaLotesSombra : this.florestaLotes;
+        const attrs = sombraPass ? this.florestaAttrsSombra : this.florestaAttrs;
+        const cont = this.floresta.selecionar(ref, sombraPass, lotes);
         for (let k = 0; k < 4; ++k) {
-            this.florestaAttrs[k].needsUpdate = true;
+            const attr = attrs[k];
+            WorldBuilder.enviar(attr, cont[k]);
             for (const mesh of this.florestaMeshes[k]) {
+                mesh.instanceMatrix = attr;
                 mesh.count = ps2 ? 0 : cont[k];
                 mesh.visible = !ps2 && cont[k] > 0;
             }
             for (const mesh of this.florestaMeshesPS2[k]) {
+                mesh.instanceMatrix = attr;
                 mesh.count = ps2 ? cont[k] : 0;
                 mesh.visible = ps2 && cont[k] > 0;
             }

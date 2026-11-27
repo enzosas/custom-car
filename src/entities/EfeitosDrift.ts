@@ -201,8 +201,8 @@ export class EfeitosDrift {
     /** copia o estado atual para as malhas (camRight/camUp orientam as partículas, que são billboards) */
     atualizarGeometria(camRight: THREE.Vector3, camUp: THREE.Vector3) {
         const nR = this.rastroPneus.gerarGeometria(this.rastroBuf);
-        this.sincronizarBuffer(this.rastroMesh.geometry, 'position', this.rastroBuf.pos, 3);
-        this.sincronizarBuffer(this.rastroMesh.geometry, 'color', this.rastroBuf.cor, 3);
+        this.sincronizarBuffer(this.rastroMesh.geometry, 'position', this.rastroBuf.pos, 3, nR);
+        this.sincronizarBuffer(this.rastroMesh.geometry, 'color', this.rastroBuf.cor, 3, nR);
         this.rastroMesh.geometry.setDrawRange(0, nR);
         this.rastroMesh.visible = nR > 0;
 
@@ -211,8 +211,8 @@ export class EfeitosDrift {
             { x: camUp.x, y: camUp.y, z: camUp.z },
             this.particulasBuf,
         );
-        this.sincronizarBuffer(this.particulasMesh.geometry, 'position', this.particulasBuf.pos, 3);
-        this.sincronizarBuffer(this.particulasMesh.geometry, 'aCor', this.particulasBuf.cor, 4);
+        this.sincronizarBuffer(this.particulasMesh.geometry, 'position', this.particulasBuf.pos, 3, nP);
+        this.sincronizarBuffer(this.particulasMesh.geometry, 'aCor', this.particulasBuf.cor, 4, nP);
         this.particulasMesh.geometry.setDrawRange(0, nP);
         this.particulasMesh.visible = nP > 0;
     }
@@ -224,13 +224,16 @@ export class EfeitosDrift {
         this.matParticula.dispose();
     }
 
-    private sincronizarBuffer(geo: THREE.BufferGeometry, nome: string, arr: Float32Array, itemSize: number) {
+    /** `n`: vértices escritos neste frame; só esse trecho vai para a GPU (o buffer tem folga e cresce dobrando) */
+    private sincronizarBuffer(geo: THREE.BufferGeometry, nome: string, arr: Float32Array, itemSize: number, n: number) {
         const atual = geo.getAttribute(nome) as THREE.BufferAttribute | undefined;
         if (!atual || atual.array !== arr) {
             const a = new THREE.BufferAttribute(arr, itemSize);
             a.setUsage(THREE.DynamicDrawUsage);
             geo.setAttribute(nome, a);
-        } else {
+        } else if (n > 0) {
+            atual.clearUpdateRanges();
+            atual.addUpdateRange(0, n * itemSize);
             atual.needsUpdate = true;
         }
     }

@@ -154,7 +154,8 @@ export class Grama {
             for (let i = 0; i < d.n; ++i) {
                 const dx = P[i * 3] - pontoRef.x, dy = P[i * 3 + 1] - pontoRef.y, dz = P[i * 3 + 2] - pontoRef.z;
                 if (dx * dx + dy * dy + dz * dz > raioSq) continue;
-                lote.set(M.subarray(i * 16, i * 16 + 16), n * 16);
+                const o = n * 16, m = i * 16;   // cópia à mão: subarray criaria um objeto por tufo
+                for (let j = 0; j < 16; ++j) lote[o + j] = M[m + j];
                 if (loteCor) { loteCor[n * 3] = K[i * 3]; loteCor[n * 3 + 1] = K[i * 3 + 1]; loteCor[n * 3 + 2] = K[i * 3 + 2]; }
                 n++;
             }

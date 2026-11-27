@@ -27,6 +27,11 @@ const BAIXAR_ACIMA_DE_MS = 21;      // média de frame acima disso (< ~47 fps): 
 const SUBIR_ABAIXO_DE_MS = 17.5;    // média de frame abaixo disso (>= ~57 fps): tenta subir
 const PASSO_BAIXAR = 0.1;
 const PASSO_SUBIR = 0.05;
+// quadros perdidos: com o ritmo travado (ex.: 60 fps numa tela de 120 Hz) a média fica sempre no alvo e não acusa nada,
+// mas um quadro que passa do alvo espera a próxima atualização e aparece como tranco. Janela própria, mais longa.
+const JANELA_PERDIDOS = 120;        // frames (~2 s a 60 fps)
+const PERDIDOS_PARA_BAIXAR = 2;     // quadros atrasados na janela que fazem baixar a resolução
+const RAZAO_MINIMA_PERDIDOS = 0.75; // por quadros perdidos não desce daqui (a média ainda pode levar até RAZAO_MINIMA)
 
 export class Renderer {
     public renderer: THREE.WebGLRenderer;
@@ -46,6 +51,8 @@ export class Renderer {
     private tempoDesdeMudanca = 0;
     private esperaParaSubir = 5;    // segundos; dobra quando subir resulta em ter que descer de novo
     private ultimaMudanca: 'baixou' | 'subiu' | null = null;
+    private framesJanelaPerdidos = 0;
+    private perdidos = 0;
 
     /** 0 = resolução dinâmica (padrão); > 0 = altura interna FIXA do buffer, em pixels (estilo PS2) */
     private alturaFixa = 0;
@@ -144,10 +151,27 @@ export class Renderer {
      * Resolução dinâmica: chamar uma vez por frame com o tempo real do frame (em segundos).
      * Mede a média de uma janela de frames; se estiver lento, reduz o pixel ratio; se houver folga por um tempo,
      * sobe aos poucos (com espera crescente, para não ficar oscilando entre dois valores).
+     * `alvoMs`: intervalo pretendido entre quadros (o ritmo escolhido); `contarPerdidos`: false enquanto o ritmo ainda
+     * pode desacelerar sozinho (tela rápida), para os dois não brigarem pelos mesmos quadros perdidos.
      */
-    public ajustarResolucao(dt: number) {
+    public ajustarResolucao(dt: number, alvoMs = 1000 / 60, contarPerdidos = true) {
         if (!RESOLUCAO_DINAMICA || this.alturaFixa > 0) return;
         if (!(dt > 0) || dt > 0.5) return;   // aba em segundo plano, pausa do depurador etc.
+
+        if (contarPerdidos) {
+            this.framesJanelaPerdidos++;
+            if (dt * 1000 > alvoMs * 1.5) this.perdidos++;
+            if (this.perdidos >= PERDIDOS_PARA_BAIXAR && this.razao > RAZAO_MINIMA_PERDIDOS) {
+                if (this.ultimaMudanca === 'subiu') this.esperaParaSubir = Math.min(this.esperaParaSubir * 2, 60);
+                this.definirRazao(Math.max(RAZAO_MINIMA_PERDIDOS, this.razao - PASSO_BAIXAR));
+                this.ultimaMudanca = 'baixou';
+                this.reiniciarJanelas();
+                return;
+            }
+            if (this.framesJanelaPerdidos >= JANELA_PERDIDOS) { this.framesJanelaPerdidos = 0; this.perdidos = 0; }
+        } else {
+            this.framesJanelaPerdidos = 0; this.perdidos = 0;
+        }
 
         this.somaDt += Math.min(dt, 0.1);    // um engasgo isolado não deve derrubar a resolução
         this.amostras++;
@@ -161,11 +185,16 @@ export class Renderer {
             if (this.ultimaMudanca === 'subiu') this.esperaParaSubir = Math.min(this.esperaParaSubir * 2, 60);
             this.definirRazao(this.razao - PASSO_BAIXAR);
             this.ultimaMudanca = 'baixou';
-        } else if (mediaMs < SUBIR_ABAIXO_DE_MS && this.razao < this.razaoMax
+        } else if (mediaMs < Math.max(SUBIR_ABAIXO_DE_MS, alvoMs * 1.05) && this.perdidos === 0 && this.razao < this.razaoMax
             && this.tempoDesdeMudanca >= this.esperaParaSubir) {
             this.definirRazao(this.razao + PASSO_SUBIR);
             this.ultimaMudanca = 'subiu';
+            this.reiniciarJanelas();
         }
+    }
+
+    private reiniciarJanelas() {
+        this.somaDt = 0; this.amostras = 0; this.framesJanelaPerdidos = 0; this.perdidos = 0;
     }
 
     private definirRazao(r: number) {
