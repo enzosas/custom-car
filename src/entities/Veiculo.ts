@@ -94,10 +94,17 @@ const estadoFisicaInicial = () => ({
     velocityY: 0, forwardSpeed: 0, lateralSpeed: 0, lastForwardSpeed: 0,
     yawAngle: 0, currentSteer: 0, currentGrip: 0,
     derrapando: false, intensidadeDrift: 0,
+    // inclinação do chão sob o carro (do quadro anterior): quanto ele sobe por metro andado na horizontal, no mundo.
+    // Suavizada: o terreno é feito de triângulos de ~15 m e a inclinação muda de uma vez na divisa entre eles; usada
+    // crua, a velocidade dava um tranco a cada divisa (o pneu e a suspensão, num carro de verdade, fazem essa transição)
+    gradSolo: v3(),
+    gradSoloIniciado: false,
 });
 /** fração do caminho até o alvo percorrida em `dt` segundos por uma suavização de constante de tempo `tau` (s) */
 const fatorTempo = (dt: number, tau: number) => (tau > 0 ? 1 - Math.exp(-dt / tau) : 1);
 const kmhParaMs = (kmh: number) => kmh / 3.6;
+/** s: constante de tempo com que a física acompanha a inclinação do chão (ver gradSolo) */
+const TAU_RAMPA = 0.25;
 
 /**
  * O atrito lateral (deslize) é um modelo arcade que trabalha com a fração do deslize perdida por quadro de 60 Hz;
@@ -295,14 +302,18 @@ export class Veiculo {
                 // isso o pulo começava abaixo do chão e o carro "pousava" no quadro seguinte
                 const n = p.normalSolo;
                 f.velocityY = vyChaoAnt + forca * n.y;
-                f.velocity = add(f.velocity, v3(forca * n.x, 0, forca * n.z));
+                // no ar, a velocidade horizontal é só a parte horizontal da que ele tinha ao longo da rampa
+                f.velocity = add(mul(f.velocity, this.cosRampaNoMovimento()), v3(forca * n.x, 0, forca * n.z));
                 f.position.y = alturaChao;
                 this.suspensao.altura.v -= forca * SUSP.impulsoPulo;
                 p.noAr = true; p.carga = 0; p.buffer = 0;
             } else if (soloConhecido) {
                 const yBalistico = f.position.y + vyChaoAnt * dt - 0.5 * g * dt * dt;
                 const desvio = (yBalistico - alturaChao) / dt;
-                if (desvio > par.limiarDecolagem) { f.velocityY = vyChaoAnt; p.noAr = true; }
+                if (desvio > par.limiarDecolagem) {
+                    f.velocity = mul(f.velocity, this.cosRampaNoMovimento());   // idem: só a parte horizontal segue no ar
+                    f.velocityY = vyChaoAnt; p.noAr = true;
+                }
             }
             if (!p.noAr) f.position.y = alturaChao;
         } else {
@@ -312,6 +323,13 @@ export class Veiculo {
             f.position.y += f.velocityY * dt;
             if (f.position.y <= alturaChao) {
                 const impacto = Math.max(0, vyChao - f.velocityY);
+                // pouso: no ar a velocidade é horizontal; no chão ela vale ao longo da rampa. A velocidade horizontal é
+                // mantida (a de ao longo da rampa fica um pouco maior), senão o carro dava um tranco ao tocar o chão
+                const vh = len(f.velocity);
+                if (vh > 1e-6) {
+                    const sub = dot(f.gradSolo, f.velocity) / vh;
+                    f.velocity = mul(f.velocity, Math.sqrt(1 + sub * sub));
+                }
                 f.position.y = alturaChao;
                 f.velocityY = 0;
                 p.noAr = false;
@@ -399,8 +417,30 @@ export class Veiculo {
             f.forwardSpeed *= Math.exp(-Math.max(0, fis.perdaPontoMorto) * dt);   // ponto morto: perde uma fração por segundo
         }
 
-        if (f.forwardSpeed > maxSpeed) f.forwardSpeed = mix(f.forwardSpeed, maxSpeed, fatorTempo(dt, 0.325));
+        // rampa: a componente da gravidade ao longo do chão freia na subida e empurra na descida. Parado e sem acelerar,
+        // o carro fica onde está (como com o freio puxado); andando, ou acelerando, a rampa sempre conta
+        if (!this.pulo.noAr && !this.seguraNaRampa(throttle)) {
+            const sub = dot(f.gradSolo, v3(Math.sin(f.yawAngle), 0, Math.cos(f.yawAngle)));
+            f.forwardSpeed -= par.gravidade * (sub / Math.sqrt(1 + sub * sub)) * dt;
+        }
+
+        // acima da velocidade máxima (descida, ou máxima reduzida no painel) o carro volta a ela devagar: o motor não
+        // empurra mais, mas o ar só segura aos poucos, então uma descida ainda ganha alguma velocidade
+        if (f.forwardSpeed > maxSpeed) f.forwardSpeed = mix(f.forwardSpeed, maxSpeed, fatorTempo(dt, 2.0));
         f.lastForwardSpeed = f.forwardSpeed;
+    }
+
+    /** sem acelerar e quase parado, a rampa não move o carro (freio de estacionamento) */
+    private seguraNaRampa(throttle: number) {
+        return Math.abs(throttle) < 0.001 && len(this.fisica.velocity) < 0.9;
+    }
+
+    /** cosseno da inclinação do chão na direção em que o carro anda: na rampa, 1 m de chão vale menos na horizontal */
+    private cosRampaNoMovimento() {
+        const f = this.fisica, v = len(f.velocity);
+        if (this.pulo.noAr || v < 1e-6) return 1;
+        const sub = dot(f.gradSolo, f.velocity) / v;
+        return 1 / Math.sqrt(1 + sub * sub);
     }
 
     // ---------- atrito lateral / drift ----------
@@ -427,6 +467,11 @@ export class Veiculo {
         }
 
         const retencaoLateral = Math.pow(clamp(1 - gripEfetivo, 0, 1), dt * 60);
+        if (!this.pulo.noAr && !this.seguraNaRampa(throttle)) {
+            // rampa de lado: a gravidade puxa o carro morro abaixo; quase tudo é segurado pelo pneu logo abaixo
+            const sub = dot(f.gradSolo, v3(Math.cos(f.yawAngle), 0, -Math.sin(f.yawAngle)));
+            f.lateralSpeed -= par.gravidade * (sub / Math.sqrt(1 + sub * sub)) * dt;
+        }
         if (!this.pulo.noAr) {
             f.lateralSpeed *= retencaoLateral;
             const fatorAtritoLinear = clamp(1 - (velTotal / velCorteManobra), 0, 1);
@@ -501,6 +546,8 @@ export class Veiculo {
             const subidaDireita = ((hFD + hTD) - (hFE + hTE)) * 0.5 / W;
             const grad = add(mul(forward, subidaFrente), mul(right, subidaDireita));
             this.pulo.normalSolo = norm(v3(-grad.x, 1, -grad.z));
+            if (!f.gradSoloIniciado || primeiroFrameSolo) { f.gradSolo = grad; f.gradSoloIniciado = true; }
+            else f.gradSolo = mixV(f.gradSolo, grad, fatorTempo(dt, TAU_RAMPA));
             this.atualizarVertical(alturaMediaSolo + r.radius, dt);
 
             const deltaZ = Math.max(0.001, dim.comprimentorodas);
@@ -574,7 +621,9 @@ export class Veiculo {
         f.velocity = add(mul(forward, f.forwardSpeed), mul(right, f.lateralSpeed));
 
         this.atualizarInclinacaoChassi(dt, forward, right);
-        f.position = add(f.position, mul(f.velocity, dt));
+        // a velocidade do carro é ao longo do chão: numa rampa, a parte horizontal do caminho é menor (a vertical vem
+        // do próprio chão subindo ou descendo sob as rodas)
+        f.position = add(f.position, mul(f.velocity, dt * this.cosRampaNoMovimento()));
 
         this.calcularPosicoesRodas(dt, forward, right, alturaFn);
 
