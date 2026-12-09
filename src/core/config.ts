@@ -131,7 +131,7 @@ export const GAME_CONFIG = {
         },
         // Cor do terreno por altitude, inclinação e bioma (e onde cresce vegetação). Mudar reconstrói o terreno.
         paleta: {
-            ativa: true,             // false = terreno de uma cor só, como antes
+            ativa: false,            // false = terreno de uma cor só. O low poly fica sem paleta; o retro a liga (AJUSTES_RETRO)
             escalaBioma: 2600.0,     // m: tamanho aproximado de cada região de bioma (verde, oliva, dourado, outono, savana, deserto)
             altitudeRocha: 0.62,     // altitude (0..1 da altura máxima) em que a grama dá lugar à rocha e acaba a vegetação
             altitudeNeve: 0.90,      // altitude em que começa a neve
@@ -276,4 +276,13 @@ export const GAME_CONFIG = {
             raioRefLinha: 60.0,      // m
         }
     }
+};
+/**
+ * O que o estilo retro muda em relação ao low poly (os valores acima) quando começa: árvores maiores e mais grossas
+ * (cartões de frente, como no GT4) e a paleta de cores do terreno ligada. O painel usa isso como o valor original
+ * de cada campo no retro, então esses valores não aparecem como alterados.
+ */
+export const AJUSTES_RETRO = {
+    arvore: { arvores: { alturaTronco: 30, raioTronco: 1 } },   // m
+    terreno: { paleta: { ativa: true } },
 };

@@ -1,5 +1,5 @@
 // navegacao.ts - navegação do painel de config pelo teclado (I J K L): tipos e a lista de itens navegáveis de uma aba
-import type { AbaDef } from '../painelCampos';
+import { secoesVisiveis, type AbaDef } from '../painelCampos';
 
 /**
  * Onde o cursor está:
@@ -28,7 +28,7 @@ export interface NavLista {
 /** itens navegáveis da aba, na MESMA ordem em que o FieldList os desenha */
 export function itensNavegaveis(aba: AbaDef): TipoItemNav[] {
     const itens: TipoItemNav[] = [];
-    for (const sec of aba.secoes) {
+    for (const sec of secoesVisiveis(aba)) {
         if (sec.seletorEstilo) itens.push('estilo');
         for (let i = 0; i < sec.campos.length; ++i) itens.push('campo');
         for (let i = 0; i < (sec.interruptores?.length ?? 0); ++i) itens.push('chave');

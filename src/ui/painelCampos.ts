@@ -9,6 +9,8 @@
 //
 // Cada seção pode ter `aplicarAoSoltar: true`: enquanto o campo é arrastado o valor mostrado muda, mas o
 // GAME_CONFIG (e portanto o jogo) só é atualizado ao soltar. Usado nas seções que reconstroem o terreno.
+import { GAME_CONFIG } from '@/core/config';
+
 export interface CampoDef {
   nome: string;
   apresentacao?: string;
@@ -50,9 +52,16 @@ export interface SecaoDef {
   seletorEstilo?: boolean;
   /** o jogo só recebe o novo valor quando o arrasto termina (para ajustes caros, como reconstruir o terreno) */
   aplicarAoSoltar?: boolean;
+  /** a seção só aparece no estilo retro (no low poly ela não teria efeito) */
+  somenteRetro?: boolean;
 }
 
 export interface AbaDef { titulo: string; secoes: SecaoDef[] }
+
+/** seções da aba que aparecem no estilo atual */
+export function secoesVisiveis(aba: AbaDef): SecaoDef[] {
+  return aba.secoes.filter((s) => !s.somenteRetro || GAME_CONFIG.opcoes.estiloPS2);
+}
 
 export const ABAS: AbaDef[] = [
   {
@@ -163,14 +172,13 @@ export const ABAS: AbaDef[] = [
         ]
       },
       {
-        titulo: 'paleta (cor por bioma, altitude e inclinacao)', caminho: ['terreno', 'paleta'], aplicarAoSoltar: true, campos: [
+        titulo: 'paleta (cor por bioma, altitude e inclinacao)', caminho: ['terreno', 'paleta'], aplicarAoSoltar: true, somenteRetro: true, campos: [
           { nome: 'escalaBioma', apresentacao: 'tamanho dos biomas', unidade: 'm', tipo: 'float' },
           { nome: 'altitudeRocha', apresentacao: 'altitude da rocha', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'altitudeNeve', apresentacao: 'altitude da neve', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'inclinacaoRocha', apresentacao: 'inclinacao da rocha', percentual: true, tipo: 'float', min: 0, max: 1.5 },
           { nome: 'variacaoCor', apresentacao: 'variacao de cor', percentual: true, tipo: 'float', min: 0, max: 0.3 },
         ],
-        interruptores: [{ nome: 'ativa', rotulo: 'paleta ligada' }],
       },
       {
         titulo: 'superficie', caminho: ['terreno', 'superficie'], campos: [

@@ -32,6 +32,11 @@ function mesclar(destino: Registro, origem: Registro) {
     }
 }
 
+/** copia os valores de `ajustes` (parcial, aninhado) para dentro de `destino` */
+export function mesclarAjustes(destino: Registro, ajustes: Registro) {
+    mesclar(destino, structuredClone(ajustes));
+}
+
 export function aplicarPerfilEstilo(cfg: Config, perfil: Registro) {
     mesclar(cfg as unknown as Registro, structuredClone(perfil));
 }

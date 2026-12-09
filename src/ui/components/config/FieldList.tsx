@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { AbaDef } from '../../painelCampos';
+import { secoesVisiveis, type AbaDef } from '../../painelCampos';
 import { resolverObjeto } from '../../lib/propriedade';
 import { idItem, itensAlterados, valorOriginal } from '../../lib/padroes';
 import { hsvParaCss } from '@/graphics/cor';
@@ -67,7 +67,7 @@ export function FieldList({ aba, config, modo, acoes, onAlterado, modoReset, sin
 
     return (
         <>
-            {aba.secoes.map((sec, indice) => {
+            {secoesVisiveis(aba).map((sec, indice) => {
                 const objeto = resolverObjeto(config, sec.caminho);
                 return (
                     <Fragment key={`${sec.caminho.join('.')}|${sec.titulo}`}>

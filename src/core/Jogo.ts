@@ -1,6 +1,6 @@
 // Jogo.ts - motor do jogo
 import * as THREE from 'three';
-import { GAME_CONFIG, PERFIL_CARRO_VERMELHO, PERFIL_CARRO_GLB, type PerfilCarro } from './config';
+import { GAME_CONFIG, PERFIL_CARRO_VERMELHO, PERFIL_CARRO_GLB, AJUSTES_RETRO, type PerfilCarro } from './config';
 import { Veiculo } from '@/entities/Veiculo';
 import { CameraJogo } from '@/entities/Camera';
 import { Entrada } from './Input';
@@ -14,7 +14,7 @@ import { MonitorEngasgos } from './MonitorEngasgos';
 import { RitmoQuadros } from './RitmoQuadros';
 import { geometriaDe } from '@/graphics/Malha';
 import { Renderer } from '@/graphics/Renderer';
-import { tirarPerfilEstilo, aplicarPerfilEstilo } from './perfilEstilo';
+import { tirarPerfilEstilo, aplicarPerfilEstilo, mesclarAjustes } from './perfilEstilo';
 import { CAMADA_ARVORE_PS2 } from '@/graphics/ShadowMap';
 import { Ceu } from '@/graphics/Ceu';
 import { calcularAtmosfera, criarAtmosfera, type PerfilAtmosferaPS2 } from '@/graphics/Atmosfera';
@@ -38,11 +38,10 @@ import {
  */
 const PERFIL_LOWPOLY_INICIAL = tirarPerfilEstilo(GAME_CONFIG);
 
-/** configurações com que o estilo retro começa: as do low poly, com as árvores maiores e mais grossas (cartões de frente, como no GT4) */
+/** configurações com que o estilo retro começa: as do low poly, com os AJUSTES_RETRO (árvores maiores, paleta ligada) */
 function perfilInicialRetro(): Record<string, unknown> {
-    const perfil = structuredClone(PERFIL_LOWPOLY_INICIAL) as { arvore: typeof GAME_CONFIG.arvore };
-    perfil.arvore.arvores.alturaTronco = 30;   // m
-    perfil.arvore.arvores.raioTronco = 1;      // m
+    const perfil = structuredClone(PERFIL_LOWPOLY_INICIAL);
+    mesclarAjustes(perfil, AJUSTES_RETRO);
     return perfil;
 }
 
