@@ -4,7 +4,7 @@ import { GAME_CONFIG } from '@/core/config';
 import { amostrarGrade, type Terreno, type AtributosChunk } from './Terreno';
 import type { Estrada } from './Estrada';
 import { Mt19937, uniformReal } from '@/core/Random';
-import { PerlinNoise2D, AREA_REF, sementeChunk } from './Ruido';
+import { PerlinNoise2D, AREA_REF, sementeChunk, ruidoFractal } from './Ruido';
 import { Mat4, X_AXIS, Y_AXIS, Z_AXIS, radians } from '@/graphics/Mat4';
 import { NivelLOD } from './Arvore';
 
@@ -22,6 +22,9 @@ export class Floresta {
     private chunks = new Map<string, DadosChunk>();
     private seed = 1;
     private perlin = new PerlinNoise2D(1337);
+    /** ruído de escala grande das regiões (campo aberto x mata) e os seus valores ordenados, para achar o corte de cada fração */
+    private perlinRegiao = new PerlinNoise2D(4242);
+    private quantisRegiao: Float64Array | null = null;
 
     constructor(private config = GAME_CONFIG) { }
 
@@ -29,6 +32,8 @@ export class Floresta {
     definirSeed(seed: number) {
         this.seed = seed >>> 0;
         this.perlin = new PerlinNoise2D(((seed ^ 0x5bd1e995) >>> 0) || 1337);
+        this.perlinRegiao = new PerlinNoise2D(((seed ^ 0x27d4eb2f) >>> 0) || 4242);
+        this.quantisRegiao = null;
         this.limpar();
     }
 
@@ -39,6 +44,38 @@ export class Floresta {
         if (!d) return;
         this.quantidade -= d.n;
         this.chunks.delete(chave);
+    }
+
+    /** valor do ruído de regiões em (x, z), na escala de `tamanhoRegioes` */
+    private ruidoRegiao(x: number, z: number, f: number): number {
+        return ruidoFractal(this.perlinRegiao, x * f + 700, z * f + 700, 2, 0.5);
+    }
+
+    /**
+     * Quanto de mata há em (x, z): 0 no campo aberto, 1 na mata, com a borda entre os dois. O corte do ruído é o
+     * quantil `campoAberto` dos seus valores (medidos uma vez por seed), então a fração pedida vale de verdade.
+     */
+    private fatorRegiao(x: number, z: number): number {
+        const p = this.config.arvore.arvores;
+        const fracao = Math.min(1, Math.max(0, p.campoAberto ?? 0));
+        if (fracao <= 0) return 1;
+        if (fracao >= 1) return 0;
+        if (!this.quantisRegiao) {
+            // amostras espalhadas no espaço do ruído (independe do tamanho das regiões)
+            const rng = new Mt19937(((this.seed ^ 0x51ed270b) >>> 0) || 1);
+            const v = new Float64Array(4096);
+            for (let k = 0; k < v.length; ++k) v[k] = this.ruidoRegiao(uniformReal(rng, -5000, 5000), uniformReal(rng, -5000, 5000), 0.01);
+            this.quantisRegiao = v.sort();
+        }
+        const q = this.quantisRegiao, quantil = (u: number) => q[Math.min(q.length - 1, Math.max(0, Math.round(u * (q.length - 1))))];
+        // a borda ocupa uma faixa de quantis em volta do corte: mais larga = a mata rareia aos poucos
+        const meia = 0.01 + 0.2 * Math.min(1, Math.max(0, p.bordaRegioes ?? 0.5));
+        const a = quantil(fracao - meia), b = quantil(fracao + meia);
+        const r = this.ruidoRegiao(x, z, 1 / Math.max(50, p.tamanhoRegioes ?? 1500));
+        if (r <= a) return 0;
+        if (r >= b) return 1;
+        const t = (r - a) / (b - a);
+        return t * t * (3 - 2 * t);
     }
 
     /** limites de LOD da config, ao quadrado e sempre em ordem crescente (um valor menor que o anterior vira o anterior) */
@@ -77,24 +114,9 @@ export class Floresta {
         const mats: number[] = [];
         let count = 0;
 
-        for (let t = 0; t < tentativas; ++t) {
-            // sorteia em coordenadas locais ao chunk e soma a origem em dupla precisão
-            const x = x0 + uniformReal(rng, 0, tam);
-            const z = z0 + uniformReal(rng, 0, tam);
-
-            if (Math.abs(x) < 3 && Math.abs(z) < 3) continue;
-
-            // primeiro os testes baratos (o das clareiras rejeita ~93% dos sorteios); a consulta à pista fica por último
-            const densidade = this.perlin.noise(x * escalaRuido, z * escalaRuido);
-            if (densidade < limiarClareira) continue;
-
-            const chanceAceite = (densidade - limiarClareira) / (1 - limiarClareira);
-            // a paleta diz quanto de árvore o ponto aceita (nada no deserto, na rocha e na neve); sem sorteio extra
-            const fator = at ? amostrarGrade(at.veg, 2, 0, at.celulas, tam / at.celulas, cx, cz, x, z) : 1;
-            if (uniformReal(rng, 0, 1) > chanceAceite * chanceAceite * fator) continue;
-
-            if (estrada && estrada.distanciaEixo(x, z) < distMinimaPista) continue;
-
+        /** cobertura vegetal da paleta no ponto (nada no deserto, na rocha e na neve) */
+        const vegEm = (x: number, z: number) => (at ? amostrarGrade(at.veg, 2, 0, at.celulas, tam / at.celulas, cx, cz, x, z) : 1);
+        const plantar = (x: number, z: number) => {
             const rotX = uniformReal(rng, -pArvore.inclinacaoRandMax, pArvore.inclinacaoRandMax);
             const rotY = uniformReal(rng, 0, pArvore.anguloRandMax);
             const rotZ = uniformReal(rng, -pArvore.inclinacaoRandMax, pArvore.inclinacaoRandMax);
@@ -114,6 +136,47 @@ export class Floresta {
                 .scale({ x: sRaio, y: sAltura, z: sRaio });
             mats.push(...m.m);
             count++;
+        };
+
+        for (let t = 0; t < tentativas; ++t) {
+            // sorteia em coordenadas locais ao chunk e soma a origem em dupla precisão
+            const x = x0 + uniformReal(rng, 0, tam);
+            const z = z0 + uniformReal(rng, 0, tam);
+
+            if (Math.abs(x) < 3 && Math.abs(z) < 3) continue;
+
+            // primeiro os testes baratos (o das clareiras rejeita ~93% dos sorteios); a consulta à pista fica por último
+            const densidade = this.perlin.noise(x * escalaRuido, z * escalaRuido);
+            if (densidade < limiarClareira) continue;
+
+            const chanceAceite = (densidade - limiarClareira) / (1 - limiarClareira);
+            // a paleta diz quanto de árvore o ponto aceita, e a região se é mata ou campo aberto; sem sorteio extra
+            const fator = vegEm(x, z) * this.fatorRegiao(x, z);
+            if (uniformReal(rng, 0, 1) > chanceAceite * chanceAceite * fator) continue;
+
+            if (estrada && estrada.distanciaEixo(x, z) < distMinimaPista) continue;
+            plantar(x, z);
+        }
+
+        // árvores isoladas no campo aberto: grupos de 1 a 3, mais raros conforme a mata vai chegando
+        const grupos = Math.max(0, pArvore.arvoresIsoladas ?? 0) * (tam * tam) / 1e6;
+        const rngIsoladas = new Mt19937(sementeChunk(this.seed, cx, cz, 0x150a));
+        const nGrupos = Math.floor(grupos) + (uniformReal(rngIsoladas, 0, 1) < grupos - Math.floor(grupos) ? 1 : 0);
+        for (let g = 0; g < nGrupos; ++g) {
+            const gx = x0 + uniformReal(rngIsoladas, 0, tam), gz = z0 + uniformReal(rngIsoladas, 0, tam);
+            const n = 1 + Math.floor(uniformReal(rngIsoladas, 0, 3));
+            const campo = 1 - this.fatorRegiao(gx, gz);
+            if (uniformReal(rngIsoladas, 0, 1) > campo) continue;
+            for (let k = 0; k < n; ++k) {
+                const ang = uniformReal(rngIsoladas, 0, Math.PI * 2), r = k === 0 ? 0 : uniformReal(rngIsoladas, 3, 7);
+                const x = gx + Math.cos(ang) * r, z = gz + Math.sin(ang) * r;
+                // o grupo fica dentro do chunk (o vizinho não sabe dele), longe da pista e só onde a paleta aceita árvore
+                if (x < x0 || x >= x0 + tam || z < z0 || z >= z0 + tam) continue;
+                if (uniformReal(rngIsoladas, 0, 1) > vegEm(x, z)) continue;
+                if (estrada && estrada.distanciaEixo(x, z) < distMinimaPista) continue;
+                if (Math.abs(x) < 3 && Math.abs(z) < 3) continue;
+                plantar(x, z);
+            }
         }
 
         this.chunks.set(chave, {

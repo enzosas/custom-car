@@ -197,6 +197,14 @@ export const ABAS: AbaDef[] = [
         ]
       },
       {
+        titulo: 'regioes de mata', caminho: ['arvore', 'arvores'], campos: [
+          { nome: 'tamanhoRegioes', apresentacao: 'tamanho das regioes', unidade: 'm', tipo: 'float', min: 50 },
+          { nome: 'campoAberto', apresentacao: 'campo aberto', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'bordaRegioes', apresentacao: 'suavidade da borda', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'arvoresIsoladas', apresentacao: 'arvores isoladas no campo', unidade: 'grupos/km²', tipo: 'float', min: 0 },
+        ]
+      },
+      {
         titulo: 'distancias de LOD', caminho: ['arvore', 'lod'], campos: [
           { nome: 'lod1', apresentacao: 'fim do LOD 0 (completa / cruz)', unidade: 'm', tipo: 'float', min: 0 },
           { nome: 'lod2', apresentacao: 'fim do LOD 1 (3 segmentos)', unidade: 'm', tipo: 'float', min: 0 },

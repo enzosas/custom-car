@@ -155,6 +155,11 @@ export const GAME_CONFIG = {
             afundamentoBase: 0.25,   // m
             segmentosTronco: 4,
             distanciaEstrada: 2.0,   // m
+            // regiões: um ruído de escala grande divide o mapa em campos abertos e matas (a densidade acima vale nas matas)
+            tamanhoRegioes: 1500.0,  // m: tamanho típico de cada campo aberto ou mata
+            campoAberto: 0.35,       // 0..1: fração do mapa em campo aberto
+            bordaRegioes: 0.5,       // 0..1: 0 = borda da mata marcada, 1 = a mata vai rareando aos poucos
+            arvoresIsoladas: 30.0,   // grupos de 1 a 3 árvores por km² no campo aberto
         },
         // distâncias (da câmera, em metros) em que cada árvore troca de nível de detalhe. Ficam fora de
         // `arvores` de propósito: mudar aqui não reconstrói a vegetação, vale no quadro seguinte.
