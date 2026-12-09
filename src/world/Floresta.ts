@@ -172,7 +172,10 @@ export class Floresta {
                 const x = gx + Math.cos(ang) * r, z = gz + Math.sin(ang) * r;
                 // o grupo fica dentro do chunk (o vizinho não sabe dele), longe da pista e só onde a paleta aceita árvore
                 if (x < x0 || x >= x0 + tam || z < z0 || z >= z0 + tam) continue;
-                if (uniformReal(rngIsoladas, 0, 1) > vegEm(x, z)) continue;
+                // a paleta deixa um resto de árvore na savana e na beira do deserto (~10%), que a mata quase não aproveita;
+                // ao quadrado, o grupo isolado também some ali
+                const veg = vegEm(x, z);
+                if (veg < 0.3 || uniformReal(rngIsoladas, 0, 1) > veg * veg) continue;
                 if (estrada && estrada.distanciaEixo(x, z) < distMinimaPista) continue;
                 if (Math.abs(x) < 3 && Math.abs(z) < 3) continue;
                 plantar(x, z);

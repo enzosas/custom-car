@@ -111,7 +111,8 @@ export function avaliarPaleta(p: ParamPaleta, bioma: number, alt: number, incl: 
     const fInc = 1 - suave(p.inclinacaoRocha * 0.7, p.inclinacaoRocha + 0.1, incl);
     const fAltArvore = 1 - suave(p.altitudeRocha - 0.05, p.altitudeRocha + 0.07, alt);
     const fAltGrama = 1 - suave(p.altitudeRocha, p.altitudeRocha + 0.12, alt);
-    s.arvore = (1 - 0.9 * suave(0.6, 0.84, bioma)) * (1 - suave(0.84, 0.92, bioma)) * fAltArvore * fInc;
+    // as árvores somem antes de o chão virar areia (o peso `deserto` abaixo passa de 0,4 em 0,74 do bioma)
+    s.arvore = (1 - 0.9 * suave(0.6, 0.84, bioma)) * (1 - suave(0.66, 0.74, bioma)) * fAltArvore * fInc;
     s.grama = (1 - 0.85 * suave(0.68, 0.88, bioma)) * fAltGrama * fInc;
 
     // pesos de superfície: a neve e a rocha vêm direto dos fatores acima; deserto e outono são faixas do ruído de bioma
