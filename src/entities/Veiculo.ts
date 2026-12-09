@@ -179,6 +179,7 @@ const estadoPuloInicial = () => ({
     noAr: false, segurando: false, segurandoAnterior: false,
     buffer: 0, carga: 0, alturaChaoAnterior: 0, vyChaoAnterior: 0,
     soloValido: false, pousouNoFrame: false,
+    normalSolo: v3(0, 1, 0),   // normal do chão sob o carro (pelas 4 rodas): o pulo sai nessa direção
 });
 const estadoRodasInicial = (radius: number) => ({
     radius, steerAngle: 0, rollAngle: 0,
@@ -210,8 +211,8 @@ export class Veiculo {
             limiarDecolagem: FIS.limiarDecolagem,
             limiarDrift: FIS.limiarRastro,
             gripPista: gripDeAderencia(fis.aderenciaLateral),
-            // com o freio de mão, a aderência cai para esta fração da normal
-            gripFreioMao: gripDeAderencia(fis.aderenciaLateral) * clamp(fis.aderenciaFreioMao, 0, 1),
+            // com o freio de mão vale a aderência própria dele (absoluta, em 1/s), não uma fração da lateral
+            gripFreioMao: gripDeAderencia(fis.aderenciaFreioMao),
         };
     }
 
@@ -289,7 +290,13 @@ export class Veiculo {
             if (soltou || p.buffer > 0) {
                 const fatorMin = clamp(fis.fatorPuloMinimo, 0, 1);
                 const forca = par.velocidadePulo * mix(fatorMin, 1, p.carga);
-                f.velocityY = vyChaoAnt + forca;
+                // o pulo sai perpendicular ao chão (numa rampa, parte dele empurra para fora da rampa) e parte da
+                // altura do chão DESTE quadro: o carro já andou na horizontal, e numa subida o chão subiu junto; sem
+                // isso o pulo começava abaixo do chão e o carro "pousava" no quadro seguinte
+                const n = p.normalSolo;
+                f.velocityY = vyChaoAnt + forca * n.y;
+                f.velocity = add(f.velocity, v3(forca * n.x, 0, forca * n.z));
+                f.position.y = alturaChao;
                 this.suspensao.altura.v -= forca * SUSP.impulsoPulo;
                 p.noAr = true; p.carga = 0; p.buffer = 0;
             } else if (soloConhecido) {
@@ -488,6 +495,12 @@ export class Veiculo {
 
             const alturaMediaSolo = (hFE + hFD + hTE + hTD) * 0.25;
             const primeiroFrameSolo = !this.pulo.soloValido;   // início ou depois de reposicionar o carro
+            // inclinação do chão no plano das rodas: subida por metro para a frente e para a direita -> normal do chão
+            const L = Math.max(0.001, dim.comprimentorodas), W = Math.max(0.001, dim.largurarodas);
+            const subidaFrente = ((hFE + hFD) - (hTE + hTD)) * 0.5 / L;
+            const subidaDireita = ((hFD + hTD) - (hFE + hTE)) * 0.5 / W;
+            const grad = add(mul(forward, subidaFrente), mul(right, subidaDireita));
+            this.pulo.normalSolo = norm(v3(-grad.x, 1, -grad.z));
             this.atualizarVertical(alturaMediaSolo + r.radius, dt);
 
             const deltaZ = Math.max(0.001, dim.comprimentorodas);

@@ -17,7 +17,8 @@ const FISICA_BASE = {
     tempoVolante: 0.658,          // s: quanto o volante demora para responder (constante de tempo)
     aderenciaLateral: 1.828,      // 1/s: quanto do deslize lateral os pneus corrigem por segundo (maior = gruda mais;
                                   // o deslize cai como e^(-1,828·t): metade em 0,38 s, quase todo em 1,6 s)
-    aderenciaFreioMao: 0.5,       // fração da aderência lateral que sobra com o freio de mão (menor = drift mais longo)
+    aderenciaFreioMao: 0.907,     // 1/s: a aderência lateral enquanto o freio de mão está puxado (menor = drift mais longo);
+                                  // independente da aderência lateral (0,907 dá o mesmo drift de antes: metade de 1,828)
     // pulo
     alturaPulo: 1.633,            // m: altura do pulo com carga cheia (a gravidade muda só o tempo no ar)
     fatorPuloMinimo: 0.55,        // fração da velocidade do pulo sem carga
@@ -78,7 +79,7 @@ export const PERFIL_CARRO_GLB = {
         ...COCKPIT_BASE,
     },
     rodas: { raio: 0.32, largura: 0.15, segmentos: 16 },  // metros
-    fisica: { ...FISICA_BASE },
+    fisica: { ...FISICA_BASE, aderenciaLateral: 3 },
     suspensao: { ...SUSPENSAO_BASE },
 };
 
@@ -96,7 +97,7 @@ export const GAME_CONFIG = {
         /** sombras: resolução do mapa (1 = 1024, 2 = 2048, 3 = 4096, 4 = 8192); mais = mais nítida e mais pesada */
         qualidadeSombra: 3,
         /** false = low poly (padrão); true = visual de PS2 (GT4). Alterna também com a tecla G */
-        estiloPS2: false,
+        estiloPS2: true,
         /** estilo PS2: altura interna fixa do desenho, em pixels (o PS2 fazia 480 linhas; o padrão aqui é 360); o navegador amplia com filtro bilinear */
         alturaInternaPS2: 360,
         /** estilo PS2: onde a neblina começa e onde cobre tudo (m); no low poly são 500 e 1500 */
@@ -240,6 +241,7 @@ export const GAME_CONFIG = {
     camera: {
         parametros: {
             distanciaRaioBase: 8.0,  // m
+            fov: 60,                 // graus: campo de visão vertical da câmera
             pitchPadrao: 15.0,
             suavizacaoPos: 0.5,
             suavizacaoTarget: 1.0,

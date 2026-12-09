@@ -31,9 +31,16 @@ import {
     atualizarLuz,
 } from '@/graphics/materialPrincipal';
 
+/**
+ * configurações com que o low poly começa: os valores do config.ts, tirados ao carregar o módulo, antes de qualquer
+ * mudança (o jogo começa no retro e aplica o perfil dele no GAME_CONFIG; um segundo Jogo, como no StrictMode do React,
+ * não pode tomar esses valores do retro como se fossem do low poly)
+ */
+const PERFIL_LOWPOLY_INICIAL = tirarPerfilEstilo(GAME_CONFIG);
+
 /** configurações com que o estilo retro começa: as do low poly, com as árvores maiores e mais grossas (cartões de frente, como no GT4) */
 function perfilInicialRetro(): Record<string, unknown> {
-    const perfil = tirarPerfilEstilo(GAME_CONFIG) as { arvore: typeof GAME_CONFIG.arvore };
+    const perfil = structuredClone(PERFIL_LOWPOLY_INICIAL) as { arvore: typeof GAME_CONFIG.arvore };
     perfil.arvore.arvores.alturaTronco = 30;   // m
     perfil.arvore.arvores.raioTronco = 1;      // m
     return perfil;
@@ -123,10 +130,14 @@ export class Jogo {
     private estadoCarroVermelho: PerfilCarro = structuredClone(PERFIL_CARRO_VERMELHO);
     private estadoCarroGLB: PerfilCarro = structuredClone(PERFIL_CARRO_GLB);
     /** memória das configurações de cada estilo (chave: estiloPS2). Os dois começam nos valores padrão; ver perfilEstilo.ts */
-    private perfisEstilo = new Map<boolean, Record<string, unknown>>([[false, tirarPerfilEstilo(GAME_CONFIG)], [true, perfilInicialRetro()]]);
+    private perfisEstilo = new Map<boolean, Record<string, unknown>>([[false, structuredClone(PERFIL_LOWPOLY_INICIAL)], [true, perfilInicialRetro()]]);
 
     constructor(canvas: HTMLCanvasElement, opcoes: JogoOpcoes = {}) {
         this.opcoes = opcoes;
+        // o jogo começa no estilo de config.opcoes.estiloPS2 (retro, por padrão): o mundo já nasce com as configurações dele
+        aplicarPerfilEstilo(this.config, this.perfisEstilo.get(this.config.opcoes.estiloPS2)!);
+        this.configAnterior = structuredClone(this.config);
+        opcoes.onConfigRecarregada?.();   // o painel mostra os valores do estilo inicial
         this.controle = new ControleJogador(opcoes.controlesToque ?? criarControlesToque());
         this.renderizador = new Renderer(canvas, this.uniforms);
         this.world = new WorldBuilder(this.matMarcacao, this.matTerreno, this.matArvore, this.matArvoreCruz, this.matArvoreFace, this.matGrama, this.config);
@@ -540,6 +551,10 @@ export class Jogo {
             this.renderizador.camera.clearViewOffset();
         }
 
+        // campo de visão do painel, sem limite no painel; aqui só se evita o que a projeção não aceita (0° ou 180°+
+        // dariam uma matriz infinita ou invertida e a tela sumiria)
+        const fov = this.config.camera.parametros.fov;
+        this.renderizador.camera.fov = Number.isFinite(fov) ? Math.min(179.9, Math.max(0.1, fov)) : 60;
         this.renderizador.camera.updateProjectionMatrix();
         // hora do dia -> posição do sol e cores do frame (luz, neblina, céu) -> uniforms, luzes do three e céu
         const cc = this.config.ceu.parametros;

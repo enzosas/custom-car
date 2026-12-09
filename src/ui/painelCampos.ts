@@ -99,7 +99,7 @@ export const ABAS: AbaDef[] = [
           { nome: 'giroGrausS', apresentacao: 'giro', unidade: 'graus/s', tipo: 'float' },
           { nome: 'tempoVolante', apresentacao: 'resposta do volante', unidade: 's', tipo: 'float' },
           { nome: 'aderenciaLateral', apresentacao: 'aderencia lateral', unidade: '1/s', tipo: 'float' },
-          { nome: 'aderenciaFreioMao', apresentacao: 'aderencia com freio de mao', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'aderenciaFreioMao', apresentacao: 'aderencia com freio de mao', unidade: '1/s', tipo: 'float', min: 0 },
         ]
       },
       {
@@ -126,6 +126,7 @@ export const ABAS: AbaDef[] = [
       {
         titulo: 'parametros', caminho: ['camera', 'parametros'], campos: [
           { nome: 'distanciaRaioBase', apresentacao: 'distancia', unidade: 'm', tipo: 'float' },
+          { nome: 'fov', apresentacao: 'campo de visao (fov)', unidade: 'graus', tipo: 'float' },
           { nome: 'pitchPadrao', apresentacao: 'inclinacao padrao (pitch)', unidade: 'graus', tipo: 'float' },
           { nome: 'suavizacaoPos', apresentacao: 'suavizacao da posicao', tipo: 'float' },
           { nome: 'suavizacaoTarget', apresentacao: 'suavizacao do alvo', tipo: 'float' },
