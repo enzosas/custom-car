@@ -259,6 +259,7 @@ export const vertexArvorePS2 = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vRel;
 varying vec3 vTom;
+varying float vFrente;
 ${glslHashArvore}
 
 void main() {
@@ -286,6 +287,14 @@ void main() {
     float kz = length(inst[1].xyz) / max(length(inst[2].xyz), 1e-4);
     mvPos = modelViewMatrix * inst * vec4(position.x * kx, position.y, position.z * kz, 1.0);
 #endif
+    // quanto o cartão está de frente para a câmera (1) ou de quina (0). Os cartões em cruz são os planos XY e ZY:
+    // o normal é Z no primeiro (onde x != 0) e X no segundo
+    vFrente = 1.0;
+#ifndef FACE_CAMERA
+    vec3 nLocal = abs(position.x) > abs(position.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 nVista = normalize(mat3(modelViewMatrix * inst) * nLocal);
+    vFrente = abs(dot(nVista, normalize(mvPos.xyz)));
+#endif
 
     vRel = mvPos.xyz * mat3(viewMatrix);       // posição relativa à câmera nos eixos do mundo (neblina)
     float variante = floor(h1 * 4.0);
@@ -298,9 +307,11 @@ void main() {
 
 export const fragmentArvorePS2 = /* glsl */ `
 ${glslHorizonte}
+${glslHashArvore}
 varying vec2 vUv;
 varying vec3 vRel;
 varying vec3 vTom;
+varying float vFrente;
 uniform sampler2D uTexArvore;
 uniform vec2  uTamAtlas;          // tamanho do atlas em pixels (muda quando as árvores vêm de PNG)
 uniform vec3  uLightDir;
@@ -318,6 +329,9 @@ void main() {
     vec2 dx = dFdx(tx), dy = dFdy(tx);
     float lod = max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6)));
     if (t.a < clamp(0.5 - 0.06 * lod, 0.18, 0.5)) discard;
+    // cartão em cruz visto de quina: a textura vem do mipmap mais reduzido (a árvore vira uma média esverdeada) e o
+    // cartão inteiro apareceria como um risco da altura dele. Some aos poucos; o outro cartão da cruz cobre a árvore
+    if (vFrente < 0.12 + 0.18 * hash12(gl_FragCoord.xy)) discard;
 
     // a luz já está pintada; aqui só segue o dia e a noite. 0.67 = o valor com a luz padrão (cor fica como pintada)
     vec3 luz = (uAmbient * uAmbientColor + uDiffuse * 0.6 * max(uLightDir.y, 0.0) * uLightColor) / 0.67;
