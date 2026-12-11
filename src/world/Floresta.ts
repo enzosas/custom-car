@@ -39,6 +39,12 @@ export class Floresta {
 
     limpar() { this.chunks.clear(); this.quantidade = 0; }
 
+    /** seed atual (para quem guarda dados que dependem das regiões) */
+    get seedAtual() { return this.seed; }
+
+    /** 0 no campo aberto, 1 dentro da mata (as mesmas regiões que espalham as árvores) */
+    fatorMata(x: number, z: number): number { return this.fatorRegiao(x, z); }
+
     remover(chave: string) {
         const d = this.chunks.get(chave);
         if (!d) return;

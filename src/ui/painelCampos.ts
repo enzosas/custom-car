@@ -233,6 +233,50 @@ export const ABAS: AbaDef[] = [
           { nome: 'distanciaEstrada', apresentacao: 'distancia da estrada', unidade: 'm', tipo: 'float' },
         ]
       },
+      {
+        titulo: 'moitas', caminho: ['grama', 'moitas'], somenteRetro: true, campos: [
+          { nome: 'quantidade', apresentacao: 'quantidade', unidade: 'por km²', tipo: 'uint' },
+          { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float', min: 0.1 },
+          { nome: 'distanciaEstrada', apresentacao: 'distancia da estrada', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 10 },
+          { nome: 'corFoto', apresentacao: 'cor da foto (0% = tom da grama)', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'brilho', apresentacao: 'brilho em relacao a grama', percentual: true, tipo: 'float', min: 0, max: 2 },
+          { nome: 'cartoes', apresentacao: 'cartoes (2 = cruz)', tipo: 'uint', min: 1, max: 8 },
+          { nome: 'porGrupo', apresentacao: 'ate quantas por grupo', tipo: 'uint', min: 1, max: 20 },
+        ]
+      },
+      {
+        titulo: 'grama em camadas', caminho: ['grama', 'camadas'], somenteRetro: true, campos: [
+          { nome: 'camadas', apresentacao: 'camadas (0 = desligada)', tipo: 'uint', min: 0, max: 32 },
+          { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'espessuraFio', apresentacao: 'espessura do fio', unidade: 'm', tipo: 'float', min: 0.005 },
+          { nome: 'densidade', apresentacao: 'densidade', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 2 },
+          { nome: 'brilho', apresentacao: 'brilho em relacao ao chao', percentual: true, tipo: 'float', min: 0, max: 2 },
+          { nome: 'vento', apresentacao: 'vento', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'camadasLonge', apresentacao: 'camadas no fim do alcance', tipo: 'uint', min: 1, max: 32 },
+          { nome: 'distanciaCheia', apresentacao: 'todas as camadas ate', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'alturaMata', apresentacao: 'altura dentro da mata', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'larguraAparada', apresentacao: 'grama aparada na beira da pista', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'alturaAparada', apresentacao: 'altura da grama aparada', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'inclinacaoMax', apresentacao: 'encurta em encostas acima de', unidade: 'graus', tipo: 'float', min: 0, max: 89 },
+          { nome: 'falhas', apresentacao: 'manchas de terra', percentual: true, tipo: 'float', min: 0, max: 0.95 },
+          { nome: 'tamanhoFalhas', apresentacao: 'tamanho das manchas de terra', unidade: 'm', tipo: 'float', min: 0.5 },
+          { nome: 'rastro', apresentacao: 'grama amassada levanta em (0 = sem rastro)', unidade: 's', tipo: 'float', min: 0 },
+        ]
+      },
+      {
+        titulo: 'grama alta', caminho: ['grama', 'gramaAlta'], somenteRetro: true, campos: [
+          { nome: 'quantidade', apresentacao: 'quantidade', unidade: 'por km²', tipo: 'uint' },
+          { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float', min: 0.05 },
+          { nome: 'distanciaEstrada', apresentacao: 'distancia da estrada', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 10 },
+          { nome: 'corFoto', apresentacao: 'cor da foto (0% = tom da grama)', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'brilho', apresentacao: 'brilho em relacao a grama', percentual: true, tipo: 'float', min: 0, max: 2 },
+          { nome: 'cartoes', apresentacao: 'cartoes (2 = cruz)', tipo: 'uint', min: 1, max: 8 },
+          { nome: 'porGrupo', apresentacao: 'ate quantos por grupo', tipo: 'uint', min: 1, max: 20 },
+        ]
+      },
     ]
   },
   {

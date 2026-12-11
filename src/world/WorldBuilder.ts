@@ -4,6 +4,7 @@ import { Terreno, type AtributosChunk } from './Terreno';
 import { Estrada, PASSO } from './Estrada';
 import { Floresta } from './Floresta';
 import { Grama, gerarGeometriaTufo } from './Grama';
+import { CamadaCartoes } from './CamadaCartoes';
 import { gerarGeometriasArvore, gerarCartoesArvore } from './Arvore';
 import { geometriaDe } from '@/graphics/Malha';
 import { CAMADA_ARVORE_PS2 } from '@/graphics/ShadowMap';
@@ -38,6 +39,8 @@ export class WorldBuilder {
     public estrada = new Estrada(this.terreno);
     public floresta = new Floresta();
     public grama = new Grama();
+    /** vegetação em cartões do estilo retro (moitas e grama alta): só aparecem no retro e depois que a foto carrega */
+    public cartoes!: CamadaCartoes[];
 
     /** todos os meshes de chunk ficam aqui dentro */
     public readonly terrenoGrupo = new THREE.Group();
@@ -91,6 +94,8 @@ export class WorldBuilder {
         private matArvoreCruz: THREE.ShaderMaterial,
         private matArvoreFace: THREE.ShaderMaterial,
         private matGrama: THREE.ShaderMaterial,
+        private matMoita: THREE.ShaderMaterial,
+        private matGramaAlta: THREE.ShaderMaterial,
         private config = GAME_CONFIG,
     ) {
         this.terreno.estrada = this.estrada;   // o terreno é derivado da pista
@@ -149,6 +154,7 @@ export class WorldBuilder {
     async carregarTexturasExternas() {
         const [grama, sup, terra, arvores] = await Promise.all([
             carregarTexturaGrama(), carregarTexturaSuperficies(), carregarTexturaTerra(), carregarTexturaArvores(),
+            ...this.cartoes.map((c) => c.carregarFoto()),
         ]);
         if (arvores) {
             definirTexturaArvores(arvores.textura);
@@ -185,6 +191,15 @@ export class WorldBuilder {
         // cor por instância (a cor do terreno sob cada tufo): precisa existir antes do primeiro desenho, porque é ela que liga a variante do shader
         this.gramaMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
 
+        // Moitas e grama alta (estilo retro)
+        if (!this.cartoes) {
+            this.cartoes = [
+                new CamadaCartoes('moitas', 'moita.png', this.matMoita, 2.64, 0x4d01, this.config),
+                new CamadaCartoes('gramaAlta', 'grama_alta.png', this.matGramaAlta, 3.3, 0x6a17, this.config),
+            ];
+            for (const c of this.cartoes) c.sistema.definirSeed(this.seedPista);
+        }
+
         // Floresta
         this.construirFlorestaGeometrias();
     }
@@ -196,6 +211,7 @@ export class WorldBuilder {
         this.estrada.reiniciar(seed);   // depois do terreno: a cota da pista vem do relevo
         this.floresta.definirSeed(seed);
         this.grama.definirSeed(seed);
+        for (const c of this.cartoes ?? []) c.sistema.definirSeed(seed);
     }
 
     // 2. Terreno em chunks
@@ -368,6 +384,7 @@ export class WorldBuilder {
     private plantar(v: VegetacaoPendente) {
         const alvo = v.tipo === 'arvores' ? this.floresta : this.grama;
         alvo.adicionarChunk(v.chave, v.cx, v.cz, this.terreno.tamanhoChunk, this.terreno, this.estrada, v.at);
+        if (v.tipo === 'grama') for (const c of this.cartoes) c.sistema.adicionarChunk(v.chave, v.cx, v.cz, this.terreno.tamanhoChunk, this.terreno, this.estrada, v.at);
     }
 
     /** garante buffers de instância grandes o bastante para tudo que está carregado (com folga, para não realocar a cada chunk) */
@@ -408,6 +425,7 @@ export class WorldBuilder {
                 this.chunks.delete(chave);
                 this.floresta.remover(chave);
                 this.grama.remover(chave);
+                for (const c of this.cartoes) c.sistema.remover(chave);
                 this.vegetacaoFila = this.vegetacaoFila.filter((v) => v.chave !== chave);
             }
         }
@@ -484,11 +502,13 @@ export class WorldBuilder {
     regerarVegetacao() {
         this.floresta.limpar();
         this.grama.limpar();
+        for (const c of this.cartoes) c.sistema.limpar();
         this.vegetacaoFila = [];   // os chunks pendentes também entram no laço abaixo
         const tam = this.terreno.tamanhoChunk;
         for (const [chave, ch] of this.chunks) {
             this.floresta.adicionarChunk(chave, ch.cx, ch.cz, tam, this.terreno, this.estrada, ch.at);
             this.grama.adicionarChunk(chave, ch.cx, ch.cz, tam, this.terreno, this.estrada, ch.at);
+            for (const c of this.cartoes) c.sistema.adicionarChunk(chave, ch.cx, ch.cz, tam, this.terreno, this.estrada, ch.at);
         }
         this.garantirCapacidades();
     }
@@ -572,6 +592,14 @@ export class WorldBuilder {
         this.gramaCorAttr = new THREE.InstancedBufferAttribute(this.gramaLoteCor, 3);
         this.gramaCorAttr.setUsage(THREE.DynamicDrawUsage);
         this.gramaMesh.instanceColor = this.gramaCorAttr;
+    }
+
+    /** meshes de terreno carregados (a grama em camadas desenha os mais próximos de novo) */
+    *meshesTerreno(): Iterable<THREE.Mesh> { for (const ch of this.chunks.values()) yield ch.mesh; }
+
+    /** escolhe as moitas e a grama alta perto da câmera (só no estilo retro) */
+    atualizarCartoes(ref: { x: number; y: number; z: number }) {
+        for (const c of this.cartoes) c.atualizar(ref, this.estiloPS2);
     }
 
     /** `n`: quantos tufos a seleção deste frame escreveu no lote */

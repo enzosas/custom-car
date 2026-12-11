@@ -454,6 +454,42 @@ export async function carregarTexturaTerra(): Promise<{ textura: THREE.DataTextu
     return { textura: criarTextura(dados, TAM_EXTERNA, TAM_EXTERNA), media: [soma[0] / n / 255, soma[1] / n / 255, soma[2] / n / 255] };
 }
 
+/**
+ * public/texturas/moita.png (fundo transparente): a foto das moitas do estilo retro, no tamanho original (largura até
+ * 1024). Devolve também a cor média das folhas e a proporção largura/altura. null se o arquivo não existir.
+ */
+export async function carregarTexturaMoita(nome = 'moita.png'): Promise<{ textura: THREE.DataTexture; media: [number, number, number]; largura: number; altura: number } | null> {
+    const minha = geracao;
+    const img = await abrirImagem(nome);
+    if (!img || minha !== geracao) return null;
+    const largura = Math.min(1024, img.naturalWidth), altura = Math.max(1, Math.round(img.naturalHeight * largura / img.naturalWidth));
+    const ctx = novoContexto(largura, altura);
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, largura, altura);
+    const px = ctx.getImageData(0, 0, largura, altura).data;
+    // a imagem vem de cima para baixo; o cartão usa v = 0 na base: inverte as linhas.
+    // Cor PRÉ-MULTIPLICADA pelo alfa: o canvas zera a cor dos pixels transparentes, e o mipmap misturaria esse preto
+    // com as folhas da borda (contorno escuro de longe). Pré-multiplicada, a média do mipmap fica certa e o shader
+    // divide pelo alfa para voltar à cor das folhas.
+    const dados = new Uint8Array(px.length);
+    const linha = largura * 4;
+    for (let y = 0; y < altura; ++y) {
+        const o = (altura - 1 - y) * linha, s = y * linha;
+        for (let i = 0; i < linha; i += 4) {
+            const a = px[s + i + 3] / 255;
+            dados[o + i] = Math.round(px[s + i] * a);
+            dados[o + i + 1] = Math.round(px[s + i + 1] * a);
+            dados[o + i + 2] = Math.round(px[s + i + 2] * a);
+            dados[o + i + 3] = px[s + i + 3];
+        }
+    }
+    const soma = [0, 0, 0];
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200) { soma[0] += px[i]; soma[1] += px[i + 1]; soma[2] += px[i + 2]; n++; }
+    n = Math.max(1, n);
+    return { textura: criarTextura(dados, largura, altura, false), media: [soma[0] / n / 255, soma[1] / n / 255, soma[2] / n / 255], largura, altura };
+}
+
 /** troca a textura das superfícies (a carregada de arquivos); a anterior é descartada */
 export function definirTexturaSuperficies(tex: THREE.DataTexture) {
     if (cacheSuperficies) cacheSuperficies.dispose();

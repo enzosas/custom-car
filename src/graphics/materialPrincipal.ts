@@ -5,7 +5,7 @@ import { corSol, corCeu, corAmbiente } from './cor';
 import {
     vertexPrincipal, fragmentPrincipal, vertexProfundidade, fragmentProfundidade,
     vertexParticula, fragmentParticula, vertexCeu, fragmentCeu, vertexArvorePS2, fragmentArvorePS2,
-    vertexProfundidadeArvore, fragmentProfundidadeArvore,
+    vertexProfundidadeArvore, fragmentProfundidadeArvore, glslSombra, vertexMoita, fragmentMoita,
 } from './shaders';
 import type { Atmosfera } from './Atmosfera';
 import { TILE_CHAO } from './texturasPS2';
@@ -40,6 +40,42 @@ export function criarUniformsCompartilhados() {
 }
 
 export type UniformsCompartilhados = ReturnType<typeof criarUniformsCompartilhados>;
+
+/**
+ * Faz um material do three (Phong/Standard, como os do carro .glb) receber a sombra do jogo. A sombra do jogo é um mapa
+ * próprio (ShadowMap.ts), que os materiais do three não conhecem: sem isto o carro .glb nunca fica sob a sombra das
+ * árvores. A posição entra relativa à câmera, como no shader principal, e a sombra escurece só a luz direta do sol.
+ */
+export function ligarSombraDoJogo(m: THREE.Material, u: UniformsCompartilhados) {
+    m.onBeforeCompile = (sh) => {
+        sh.uniforms.uShadowMap = u.uShadowMap;
+        sh.uniforms.uShadowTexel = u.uShadowTexel;
+        sh.uniforms.uShadowOn = u.uShadowOn;
+        sh.uniforms.uLightSpaceCam = u.uLightSpaceCam;
+        sh.uniforms.uLightDir = u.uLightDir;
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRelSombra;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\n    vRelSombra = mvPosition.xyz * mat3(viewMatrix);');
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', `#include <common>
+varying vec3 vRelSombra;
+uniform mat4 uLightSpaceCam;
+uniform vec3 uLightDir;
+${glslSombra}`)
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    {
+        vec3 nMundo = normalize((vec4(normal, 0.0) * viewMatrix).xyz);   // a normal do three está no espaço da vista
+        vec3 lDirS = normalize(uLightDir);
+        if (uShadowOn > 0.5 && dot(nMundo, lDirS) > 0.0) {
+            float s = calcularSombra(uLightSpaceCam * vec4(vRelSombra, 1.0), nMundo, lDirS) * 0.60;
+            reflectedLight.directDiffuse *= 1.0 - s;
+            reflectedLight.directSpecular *= 1.0 - s;
+        }
+    }`);
+    };
+    m.customProgramCacheKey = () => 'sombraJogo';
+    m.needsUpdate = true;
+}
 
 /** passa a atmosfera do frame (sol, cores, neblina) para os uniforms compartilhados */
 export function atualizarLuz(u: UniformsCompartilhados, a: Atmosfera) {
@@ -133,6 +169,24 @@ export function criarMaterialArvorePS2(u: UniformsCompartilhados, face: boolean)
         defines: face ? { FACE_CAMERA: '1' } : {},
         side: THREE.DoubleSide,
         uniforms: { ...u, uTexArvore: { value: null as THREE.Texture | null }, uTamAtlas: { value: new THREE.Vector2(512, 256) } },
+    });
+}
+
+/** Moitas do estilo retro (ver fragmentMoita): a foto entra em uTexMoita quando carrega (WorldBuilder.carregarTexturasExternas) */
+export function criarMaterialMoita(u: UniformsCompartilhados): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+        vertexShader: vertexMoita,
+        fragmentShader: fragmentMoita,
+        side: THREE.DoubleSide,
+        uniforms: {
+            ...u,
+            uTexMoita: { value: null as THREE.Texture | null },
+            uTamMoita: { value: new THREE.Vector2(1024, 388) },
+            uCorMediaMoita: { value: new THREE.Vector3(0.19, 0.25, 0.07) },
+            uCorFotoMoita: { value: 0.3 },
+            uBrilhoMoita: { value: 0.85 },
+            uAlcanceMoita: { value: 300 },
+        },
     });
 }
 

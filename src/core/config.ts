@@ -177,7 +177,48 @@ export const GAME_CONFIG = {
             raio: 0.1,               // m
             segmentos: 4,
             distanciaEstrada: 3.0,   // m
-        }
+        },
+        /** moitas: só no estilo retro, com a foto public/texturas/moita.png (no low poly não aparecem) */
+        moitas: {
+            quantidade: 1200,        // moitas por km² (em grupos de 1 a 4), onde a paleta aceita vegetação
+            altura: 1.8,             // m: altura da moita (a largura segue a proporção da foto)
+            distanciaEstrada: 4.0,   // m: distância mínima da borda do asfalto
+            alcance: 300,            // m: até onde as moitas são desenhadas
+            corFoto: 0.3,            // 0 = moita no tom exato da grama (a foto só dá o claro e escuro); 1 = leva a cor da foto
+            brilho: 0.72,            // 1 = o mesmo brilho do chão; menos = um pouco mais escura que a grama, para destacar
+            cartoes: 2,              // cartões cruzados por moita: 2 = cruz, 3 = estrela (um pouco mais cheia vista de lado, 50% mais pixels)
+            porGrupo: 4,             // grupos de 1 até este número de moitas
+        },
+        /** grama em camadas (estilo retro): o chão perto da câmera desenhado várias vezes, formando um gramado com volume */
+        camadas: {
+            camadas: 28,             // quantas cópias do chão (0 = desligada); mais = fios mais lisos, mais pixels para desenhar
+            altura: 1.35,            // m: altura máxima dos fios
+            espessuraFio: 0.09,      // m: largura de cada fio (no retro, 360 linhas, fios muito finos viram chuvisco)
+            densidade: 0.75,         // fração dos fios que crescem inteiros (o resto fica curto)
+            alcance: 150,            // m: até onde a grama tem volume; depois abaixa até virar só o chão
+            brilho: 1.35,            // 1 = a cor do chão; a base dos fios fica mais escura e a ponta um pouco mais clara
+            vento: 0,                // m: quanto a ponta dos fios balança
+            camadasLonge: 8,         // camadas desenhadas no fim do alcance (perto da câmera, todas)
+            distanciaCheia: 30,      // m: até aqui todas as camadas; depois diminuem até `camadasLonge`
+            alturaMata: 0.5,         // fração da altura dentro da mata (as mesmas regiões das árvores); lá também fica mais rala
+            larguraAparada: 6,       // m além da borda do asfalto com a grama aparada (0 = sem acostamento)
+            alturaAparada: 0.15,     // fração da altura na beira da pista
+            inclinacaoMax: 40,       // graus: acima disso a grama encurta (curta a partir de 15° a mais)
+            falhas: 0.12,            // fração do chão com manchas de terra sem grama
+            tamanhoFalhas: 6,        // m: tamanho típico de uma mancha de terra
+            rastro: 8,               // s: quanto a grama amassada pelo carro leva para levantar (0 = sem rastro)
+        },
+        /** grama alta: como as moitas, com a foto public/texturas/grama_alta.png (só no estilo retro) */
+        gramaAlta: {
+            quantidade: 750,         // tufos por km² onde a paleta aceita vegetação (0 = desligada)
+            altura: 0.7,             // m
+            distanciaEstrada: 2.0,   // m
+            alcance: 150,            // m: a grama alta é baixa e longe não se vê; ela some aos poucos no fim do alcance
+            corFoto: 0.2,
+            brilho: 0.8,
+            cartoes: 2,
+            porGrupo: 6,
+        },
     },
     estrada: {
         estrada: {

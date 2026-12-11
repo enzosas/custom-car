@@ -34,6 +34,60 @@ vec3 corHorizonte(vec3 d) {
 }
 `;
 
+// Leitura do mapa de sombras do jogo: usada pelo shader principal e pelos materiais do three do carro .glb (ver
+// ligarSombraDoJogo em materialPrincipal.ts), para os dois receberem a mesma sombra.
+export const glslSombra = /* glsl */ `
+uniform sampler2D uShadowMap;
+uniform vec2  uShadowTexel;
+uniform float uShadowOn;
+
+// 1.0 se o ponto (profundidade zRef) está atrás do que o mapa registrou em uv, senão 0.0
+float emSombra(vec2 uv, float zRef) {
+    return (zRef > texture2D(uShadowMap, uv).r) ? 1.0 : 0.0;
+}
+
+float calcularSombra(vec4 posLuz, vec3 normal, vec3 lDir) {
+    vec3 proj = posLuz.xyz / posLuz.w;
+    proj = proj * 0.5 + 0.5;
+
+    // fade nas bordas da caixa (círculo inscrito: 0 no centro, 1 no meio de cada lado); fora dele não há sombra
+    float dBorda = length(proj.xy - 0.5) * 2.0;
+    float fadeBorda = clamp((0.95 - dBorda) / 0.25, 0.0, 1.0);
+    if (fadeBorda <= 0.0 || proj.z > 1.0 || proj.z < 0.0) return 0.0;
+
+    float bias = max(0.0025 * (1.0 - dot(normal, lDir)), 0.0006);
+
+    float zRef = proj.z - bias;
+
+    // saída antecipada: centro + 4 cantos da área do filtro (1.5 texel); se concordam, não precisa filtrar
+    vec2 o = uShadowTexel * 1.5;
+    float teste = emSombra(proj.xy, zRef)
+                + emSombra(proj.xy + vec2(-o.x, -o.y), zRef)
+                + emSombra(proj.xy + vec2( o.x, -o.y), zRef)
+                + emSombra(proj.xy + vec2(-o.x,  o.y), zRef)
+                + emSombra(proj.xy + vec2( o.x,  o.y), zRef);
+    if (teste < 0.5) return 0.0;
+    if (teste > 4.5) return fadeBorda;
+
+    // PCF bilinear: caixa de 3x3 texels com bordas ponderadas pela parte fracionária (16 leituras)
+    vec2 p = proj.xy / uShadowTexel - 0.5;
+    vec2 base = floor(p);
+    vec2 f = p - base;
+    float soma = 0.0;
+    for (int j = -1; j <= 2; ++j) {
+        float wy = (j == -1) ? 1.0 - f.y : ((j == 2) ? f.y : 1.0);
+        for (int i = -1; i <= 2; ++i) {
+            float wx = (i == -1) ? 1.0 - f.x : ((i == 2) ? f.x : 1.0);
+            vec2 uv = (base + vec2(float(i), float(j)) + 0.5) * uShadowTexel;
+            float prof = texture2D(uShadowMap, uv).r;
+            soma += wx * wy * ((zRef > prof) ? 1.0 : 0.0);
+        }
+    }
+
+    return (soma / 9.0) * fadeBorda;
+}
+`;
+
 export const vertexPrincipal = /* glsl */ `
 varying vec3 vRel;                 // posição relativa à câmera, nos eixos do MUNDO (valores pequenos)
 varying vec3 vColor;
@@ -95,9 +149,7 @@ uniform float uShininess;
 uniform float uBrilhoNuvens;
 #endif
 
-uniform sampler2D uShadowMap;
-uniform vec2  uShadowTexel;
-uniform float uShadowOn;
+${glslSombra}
 
 #ifdef TEXTURA_CHAO
 // estilo PS2, só no terreno: textura de detalhe da grama e do asfalto, em duas escalas multiplicadas
@@ -122,51 +174,6 @@ uniform float uFotoTerra;          // 1 = há foto (a terra de outono usa a foto
 uniform float uInfluenciaTerra;    // 0 = a foto original, 1 = cor do bioma com a foto só variando o claro e escuro
 #endif
 
-// 1.0 se o ponto (profundidade zRef) está atrás do que o mapa registrou em uv, senão 0.0
-float emSombra(vec2 uv, float zRef) {
-    return (zRef > texture2D(uShadowMap, uv).r) ? 1.0 : 0.0;
-}
-
-float calcularSombra(vec4 posLuz, vec3 normal, vec3 lDir) {
-    vec3 proj = posLuz.xyz / posLuz.w;
-    proj = proj * 0.5 + 0.5;
-
-    // fade nas bordas da caixa (círculo inscrito: 0 no centro, 1 no meio de cada lado); fora dele não há sombra
-    float dBorda = length(proj.xy - 0.5) * 2.0;
-    float fadeBorda = clamp((0.95 - dBorda) / 0.25, 0.0, 1.0);
-    if (fadeBorda <= 0.0 || proj.z > 1.0 || proj.z < 0.0) return 0.0;
-
-    float bias = max(0.0025 * (1.0 - dot(normal, lDir)), 0.0006);
-
-    float zRef = proj.z - bias;
-
-    // saída antecipada: centro + 4 cantos da área do filtro (1.5 texel); se concordam, não precisa filtrar
-    vec2 o = uShadowTexel * 1.5;
-    float teste = emSombra(proj.xy, zRef)
-                + emSombra(proj.xy + vec2(-o.x, -o.y), zRef)
-                + emSombra(proj.xy + vec2( o.x, -o.y), zRef)
-                + emSombra(proj.xy + vec2(-o.x,  o.y), zRef)
-                + emSombra(proj.xy + vec2( o.x,  o.y), zRef);
-    if (teste < 0.5) return 0.0;
-    if (teste > 4.5) return fadeBorda;
-
-    // PCF bilinear: caixa de 3x3 texels com bordas ponderadas pela parte fracionária (16 leituras)
-    vec2 p = proj.xy / uShadowTexel - 0.5;
-    vec2 base = floor(p);
-    vec2 f = p - base;
-    float soma = 0.0;
-    for (int j = -1; j <= 2; ++j) {
-        float wy = (j == -1) ? 1.0 - f.y : ((j == 2) ? f.y : 1.0);
-        for (int i = -1; i <= 2; ++i) {
-            float wx = (i == -1) ? 1.0 - f.x : ((i == 2) ? f.x : 1.0);
-            vec2 uv = (base + vec2(float(i), float(j)) + 0.5) * uShadowTexel;
-            float prof = texture2D(uShadowMap, uv).r;
-            soma += wx * wy * ((zRef > prof) ? 1.0 : 0.0);
-        }
-    }
-
-    return (soma / 9.0) * fadeBorda;
-}
 
 void main() {
     vec3 dX = dFdx(vRel);
@@ -340,6 +347,247 @@ void main() {
     float distCam = length(vRel);
     float fogFactor = clamp((distCam - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
     cor = mix(cor, corHorizonte(vRel / max(distCam, 1e-4)), clamp(fogFactor * uNeblina, 0.0, 1.0));
+    gl_FragColor = vec4(cor, 1.0);
+}
+`;
+
+// Moita do estilo retro: três cartões cruzados com a foto moita.png. A COR vem do terreno sob a moita (instanceColor,
+// a mesma cor que o chão desenha ali) e a foto entra só como detalhe: dividida pela sua cor média, ela varia em torno
+// de 1, então a moita fica no tom da grama. A luz é a do chão (mesma fórmula, normal para cima) e recebe a sombra do jogo.
+export const vertexMoita = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vRel;
+varying vec3 vCorChao;
+varying float vFrente;
+
+void main() {
+    mat4 inst = mat4(1.0);
+#ifdef USE_INSTANCING
+    inst = instanceMatrix;
+#endif
+    vec4 mvPos = modelViewMatrix * inst * vec4(position, 1.0);
+    vRel = mvPos.xyz * mat3(viewMatrix);
+    vUv = uv;
+    vCorChao = vec3(0.3, 0.6, 0.25);
+#ifdef USE_INSTANCING_COLOR
+    vCorChao = instanceColor;
+#endif
+    // cartão de quina para a câmera: some aos poucos (os outros dois cartões cobrem a moita)
+    vec3 nVista = normalize(mat3(modelViewMatrix * inst) * normal);
+    vFrente = abs(dot(nVista, normalize(mvPos.xyz)));
+    gl_Position = projectionMatrix * mvPos;
+}
+`;
+
+export const fragmentMoita = /* glsl */ `
+${glslHorizonte}
+${glslHashArvore}
+${glslSombra}
+varying vec2 vUv;
+varying vec3 vRel;
+varying vec3 vCorChao;
+varying float vFrente;
+uniform sampler2D uTexMoita;
+uniform vec2  uTamMoita;          // tamanho da foto em pixels (mipmap do alpha test)
+uniform vec3  uCorMediaMoita;     // cor média da foto
+uniform float uCorFotoMoita;      // 0 = só o claro e escuro da foto, 1 = também a cor dela
+uniform float uBrilhoMoita;       // 1 = o mesmo tom do chão; menos = mais escura que a grama
+uniform float uAlcanceMoita;      // m: até onde os cartões são desenhados; somem aos poucos no último quarto
+uniform mat4  uLightSpaceCam;
+uniform vec3  uLightDir;
+uniform vec3  uLightColor;
+uniform vec3  uAmbientColor;
+uniform float uNeblina;
+uniform float uAmbient;
+uniform float uDiffuse;
+
+void main() {
+    vec4 t = texture2D(uTexMoita, vUv);
+    vec2 tx = vUv * uTamMoita;
+    vec2 dx = dFdx(tx), dy = dFdy(tx);
+    float lod = max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6)));
+    if (t.a < clamp(0.5 - 0.06 * lod, 0.18, 0.5)) discard;
+    if (vFrente < 0.12 + 0.18 * hash12(gl_FragCoord.xy)) discard;
+    // perto do fim do alcance o cartão se dissolve (pontilhado), em vez de aparecer de repente quando entra na seleção
+    if (length(vRel) > uAlcanceMoita * (0.75 + 0.25 * hash12(gl_FragCoord.yx + 7.0))) discard;
+    t.rgb /= max(t.a, 0.004);     // a textura vem pré-multiplicada pelo alfa (ver carregarTexturaMoita)
+
+    // claro e escuro: a luminosidade da foto dividida pela média dela (varia em torno de 1)
+    const vec3 LUM = vec3(0.299, 0.587, 0.114);
+    float lumRel = clamp(dot(t.rgb, LUM) / max(dot(uCorMediaMoita, LUM), 0.02), 0.25, 1.9);
+    // cor: o quanto cada canal da foto foge do tom médio dela, limitado (a foto tem muito pouco azul, e dividir por ele
+    // deixaria os pontos claros ciano)
+    vec3 tom = (t.rgb / max(uCorMediaMoita, vec3(0.02))) / lumRel;
+    vec3 det = lumRel * mix(vec3(1.0), clamp(tom, vec3(0.6), vec3(1.5)), uCorFotoMoita);
+    vec3 albedo = vCorChao * det * uBrilhoMoita;
+    albedo *= mix(0.6, 1.0, smoothstep(0.0, 0.45, vUv.y));     // o pé da moita, à sombra das folhas, mais escuro
+
+    vec3 lDir = normalize(uLightDir);
+    vec3 cima = vec3(0.0, 1.0, 0.0);
+    float diff = max(dot(cima, lDir), 0.0);
+    float sombra = (uShadowOn > 0.5 && diff > 0.0) ? calcularSombra(uLightSpaceCam * vec4(vRel, 1.0), cima, lDir) * 0.60 : 0.0;
+    vec3 cor = uAmbient * uAmbientColor * albedo + (1.0 - sombra) * uDiffuse * diff * uLightColor * albedo;
+
+    float distCam = length(vRel);
+    float fogFactor = clamp((distCam - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
+    cor = mix(cor, corHorizonte(vRel / max(distCam, 1e-4)), clamp(fogFactor * uNeblina, 0.0, 1.0));
+    gl_FragColor = vec4(cor, 1.0);
+}
+`;
+
+// Grama em camadas (ver GramaCamadas.ts): o mesh do chunk de terreno desenhado várias vezes, uma instância por camada.
+// A altura da camada vem da matriz da instância. Os fios são células de uEspessuraFio metros: cada uma sorteia a altura do
+// seu fio, e a camada só aparece onde o fio chega até ela, cada vez mais fino. Base escura, ponta clara.
+export const vertexGramaCamadas = /* glsl */ `
+attribute vec3 colorPS2;
+attribute float aAsfalto;
+attribute vec4 aSup;
+uniform float uAlturaCamadas;
+uniform float uVentoCamadas;
+uniform float uTempo;
+varying vec3 vRel;
+varying vec3 vCor;
+varying float vBloqueio;     // asfalto, rocha, neve, areia ou terra: sem grama
+varying float vCamada;       // 0 = chão, 1 = topo
+varying vec2 vLocal;         // posição no chunk (pequena: o hash dos fios não perde precisão longe da origem)
+varying vec2 vSemente;       // diferente em cada chunk
+varying vec2 vMundo;         // posição no mundo (para as manchas de terra, que passam de um chunk para o outro)
+varying float vOrdem;        // posição desta camada na ordem de desenho (longe só as primeiras aparecem)
+
+void main() {
+    vOrdem = float(gl_InstanceID);
+    mat4 inst = mat4(1.0);
+#ifdef USE_INSTANCING
+    inst = instanceMatrix;
+#endif
+    vCamada = clamp(inst[3].y / max(uAlturaCamadas, 1e-4), 0.0, 1.0);
+    vec3 p = position;
+    // vento: as camadas de cima andam mais (a base fica presa no chão)
+    float fase = uTempo * 1.6 + dot(position.xz, vec2(0.35, 0.21));
+    vec2 vento = vec2(sin(fase), 0.6 * sin(fase * 0.7 + 1.3)) * (uVentoCamadas * vCamada * vCamada);
+    p.xz += vento;
+    vLocal = position.xz;
+    vSemente = fract(modelMatrix[3].xz * 0.00731);
+    vMundo = modelMatrix[3].xz + position.xz;
+    vec4 mvPos = modelViewMatrix * inst * vec4(p, 1.0);
+    vRel = mvPos.xyz * mat3(viewMatrix);
+    vCor = colorPS2;
+    vBloqueio = clamp(aAsfalto, 0.0, 1.0) + clamp(aSup.x + aSup.y + aSup.z + aSup.w, 0.0, 1.0);
+    gl_Position = projectionMatrix * mvPos;
+}
+`;
+
+export const fragmentGramaCamadas = /* glsl */ `
+${glslHorizonte}
+${glslHashArvore}
+${glslSombra}
+varying vec3 vRel;
+varying vec3 vCor;
+varying float vBloqueio;
+varying float vCamada;
+varying vec2 vLocal;
+varying vec2 vSemente;
+varying vec2 vMundo;
+varying float vOrdem;
+uniform float uNumCamadas;
+uniform float uCamadasLonge;
+uniform float uDistanciaCheia;
+uniform sampler2D uTexMapaGrama;   // R = mata, G = longe da pista (toroidal, em volta da câmera)
+uniform vec2  uOrigemMapa;
+uniform float uTamMapa;
+uniform float uAlturaMata;
+uniform float uAlturaAparada;
+uniform vec2  uCosEncosta;         // cos do ângulo onde a grama começa a encurtar e de onde fica curta
+uniform float uAlturaEncosta;
+uniform float uCorteFalhas;        // ruído acima disso = terra sem grama
+uniform float uTamFalhas;
+uniform sampler2D uTexRastro;      // grama deitada pelo carro (toroidal, em volta do carro)
+uniform vec2  uOrigemRastro;
+uniform float uTamRastro;
+uniform vec2  uCarroRel;
+uniform float uRastroOn;
+uniform float uEspessuraFio;
+uniform float uDensidadeFios;
+uniform float uAlcanceCamadas;
+uniform float uBrilhoCamadas;
+uniform mat4  uLightSpaceCam;
+uniform vec3  uLightDir;
+uniform vec3  uLightColor;
+uniform vec3  uAmbientColor;
+uniform float uNeblina;
+uniform float uAmbient;
+uniform float uDiffuse;
+
+float ruidoValor(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void main() {
+    float dist = length(vRel);
+    // a normal antes de qualquer discard (derivadas)
+    vec3 normal = normalize(cross(dFdx(vRel), dFdy(vRel)));
+    if (normal.y < 0.0) normal = -normal;
+
+    // longe a grama abaixa até sumir no chão (os fios ficariam menores que um pixel e cintilariam)
+    float alcance = 1.0 - smoothstep(uAlcanceCamadas * 0.55, uAlcanceCamadas, dist);
+    if (vBloqueio > 0.35 || alcance <= 0.0) discard;
+    // menos camadas longe: só as primeiras da ordem (espalhadas na altura); a passagem é pontilhada, sem degrau
+    float nCam = mix(uNumCamadas, uCamadasLonge, smoothstep(uDistanciaCheia, max(uAlcanceCamadas, uDistanciaCheia + 1.0), dist));
+    if (vOrdem + hash12(gl_FragCoord.xy) >= nCam) discard;
+    bool camadaDeBaixo = vCamada * uNumCamadas < 1.5;
+
+    // terra sem grama: manchas de ruído no mundo; a borda encurta a grama aos poucos
+    float nf = 0.65 * ruidoValor(vMundo / uTamFalhas) + 0.35 * ruidoValor(vMundo / uTamFalhas * 2.3 + 17.0);
+    float falha = smoothstep(uCorteFalhas - 0.025, uCorteFalhas + 0.025, nf);
+
+    // mapa em volta da câmera: mata (grama baixa e rala) e beira da pista (aparada)
+    vec2 mapa = texture2D(uTexMapaGrama, uOrigemMapa + vRel.xz / uTamMapa).rg;
+    float mata = mapa.r;
+    // grama deitada onde o carro passou
+    float deitada = 0.0;
+    if (uRastroOn > 0.5 && all(lessThan(abs(vRel.xz - uCarroRel), vec2(uTamRastro * 0.5 - 1.0))))
+        deitada = texture2D(uTexRastro, uOrigemRastro + vRel.xz / uTamRastro).r;
+
+    vec2 q = vLocal / uEspessuraFio;
+    vec2 celula = floor(q);
+    vec2 f = fract(q) - 0.5;
+    vec2 s = celula + vSemente * 1000.0;
+    float h = hash12(s);                                            // altura deste fio (0..1)
+    if (hash12(s + 31.7) > uDensidadeFios * mix(1.0, 0.6, mata)) h *= 0.25;   // fios curtos (mais dentro da mata)
+    h *= 0.55 + 0.45 * hash12(floor(vLocal / 1.4) + vSemente * 977.0);  // touceiras: regiões de 1,4 m mais altas ou mais baixas
+    h *= mix(1.0, uAlturaMata, mata);                               // dentro da mata: grama baixa
+    h *= mix(uAlturaAparada, 1.0, mapa.g);                          // beira da pista: aparada
+    h *= mix(uAlturaEncosta, 1.0, smoothstep(uCosEncosta.y, uCosEncosta.x, normal.y));   // encosta íngreme: curta
+    h *= 1.0 - falha;
+    h *= 1.0 - 0.85 * deitada;
+    h *= alcance;
+
+    // a camada de baixo vira terra batida dentro das falhas (some aos poucos no fim do alcance)
+    bool terra = camadaDeBaixo && falha > 0.5 && hash12(gl_FragCoord.yx + 3.7) < alcance;
+    if (!terra && vCamada > h) discard;
+    // o fio afina para cima; o centro da célula também varia, para não ficar uma grade
+    vec2 centro = vec2(hash12(s + 5.1), hash12(s + 9.3)) - 0.5;
+    float raio = 0.5 * (1.0 - vCamada / max(h, 1e-3)) + 0.08;
+    if (!terra && length(f - centro * 0.4) > raio) discard;
+
+    // base à sombra das folhas, ponta ao sol; conforme a grama abaixa com a distância, volta à cor do chão (sem divisa)
+    vec3 albedo = vCor * mix(1.0, mix(0.5, 1.1, vCamada), alcance) * uBrilhoCamadas;
+    albedo *= 1.0 + 0.3 * deitada;                                  // deitada mostra o lado claro das folhas
+    if (terra) {
+        float lum = dot(vCor, vec3(0.299, 0.587, 0.114));
+        albedo = lum * vec3(1.05, 0.9, 0.72) * (0.8 + 0.25 * hash12(floor(vMundo * 4.0)));
+    }
+
+    vec3 lDir = normalize(uLightDir);
+    float diff = max(dot(normal, lDir), 0.0);
+    float sombra = (uShadowOn > 0.5 && diff > 0.0) ? calcularSombra(uLightSpaceCam * vec4(vRel, 1.0), normal, lDir) * 0.60 : 0.0;
+    vec3 cor = uAmbient * uAmbientColor * albedo + (1.0 - sombra) * uDiffuse * diff * uLightColor * albedo;
+
+    float fogFactor = clamp((dist - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
+    cor = mix(cor, corHorizonte(vRel / max(dist, 1e-4)), clamp(fogFactor * uNeblina, 0.0, 1.0));
     gl_FragColor = vec4(cor, 1.0);
 }
 `;

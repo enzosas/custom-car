@@ -7,6 +7,7 @@ import type { Veiculo } from './Veiculo';
 import type { Mat4 } from '@/graphics/Mat4';
 import { geometriaDe } from '@/graphics/Malha';
 import { detectarRodas } from './detectarRodas';
+import { ligarSombraDoJogo, type UniformsCompartilhados } from '@/graphics/materialPrincipal';
 
 const ROT_RODA_GLB = new THREE.Matrix4().makeRotationZ(-Math.PI / 2);
 const OFFSET_BASE_MODELO_Y = -0.38;   // m
@@ -113,6 +114,7 @@ export class CarroVisual {
         scene: THREE.Scene,
         private readonly veiculo: Veiculo,
         material: THREE.Material,
+        private readonly uniforms: UniformsCompartilhados,
         private readonly config = GAME_CONFIG,
     ) {
         this.rodasVisiveis = config.opcoes.rodasVisiveis;
@@ -344,7 +346,7 @@ export class CarroVisual {
             const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
             for (const m of mats) {
                 if ((m as THREE.MeshPhongMaterial).isMeshPhongMaterial) this.materiaisPhong.add(m as THREE.MeshPhongMaterial);
-                if (!cruas.has(m)) { cruas.add(m); usarCoresCruas(m); }
+                if (!cruas.has(m)) { cruas.add(m); usarCoresCruas(m); ligarSombraDoJogo(m, this.uniforms); }
             }
         });
     }

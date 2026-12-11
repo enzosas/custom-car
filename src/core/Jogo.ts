@@ -16,6 +16,7 @@ import { geometriaDe } from '@/graphics/Malha';
 import { Renderer } from '@/graphics/Renderer';
 import { tirarPerfilEstilo, aplicarPerfilEstilo, mesclarAjustes } from './perfilEstilo';
 import { CAMADA_ARVORE_PS2 } from '@/graphics/ShadowMap';
+import { GramaCamadas, type FontesGrama } from '@/world/GramaCamadas';
 import { Ceu } from '@/graphics/Ceu';
 import { calcularAtmosfera, criarAtmosfera, type PerfilAtmosferaPS2 } from '@/graphics/Atmosfera';
 import { WorldBuilder } from '@/world/WorldBuilder';
@@ -26,7 +27,7 @@ import {
     criarMaterialPrincipal,
     criarMaterialMarcacao,
     criarMaterialTerreno,
-    criarMaterialVegetacao,
+    criarMaterialVegetacao, criarMaterialMoita,
     criarMaterialArvorePS2,
     atualizarLuz,
 } from '@/graphics/materialPrincipal';
@@ -90,6 +91,9 @@ export class Jogo {
     private matArvoreCruz = criarMaterialArvorePS2(this.uniforms, false);
     private matArvoreFace = criarMaterialArvorePS2(this.uniforms, true);
     private matGrama = criarMaterialVegetacao(this.uniforms);
+    private matMoita = criarMaterialMoita(this.uniforms);
+    private matGramaAlta = criarMaterialMoita(this.uniforms);
+    private gramaCamadas = new GramaCamadas(this.uniforms, this.config);
 
     private carro!: CarroVisual;
     private efeitos!: EfeitosDrift;
@@ -139,7 +143,7 @@ export class Jogo {
         opcoes.onConfigRecarregada?.();   // o painel mostra os valores do estilo inicial
         this.controle = new ControleJogador(opcoes.controlesToque ?? criarControlesToque());
         this.renderizador = new Renderer(canvas, this.uniforms);
-        this.world = new WorldBuilder(this.matMarcacao, this.matTerreno, this.matArvore, this.matArvoreCruz, this.matArvoreFace, this.matGrama, this.config);
+        this.world = new WorldBuilder(this.matMarcacao, this.matTerreno, this.matArvore, this.matArvoreCruz, this.matArvoreFace, this.matGrama, this.matMoita, this.matGramaAlta, this.config);
         this.ceu = new Ceu(this.renderizador.scene, this.uniforms);
         Entrada.iniciar(canvas);
     }
@@ -171,6 +175,8 @@ export class Jogo {
 
         this.renderizador.scene.add(this.world.terrenoGrupo);
         this.renderizador.scene.add(this.world.gramaMesh);
+        for (const c of this.world.cartoes) this.renderizador.scene.add(c.mesh);
+        this.renderizador.scene.add(this.gramaCamadas.grupo);
         for (let i = 0; i < 4; i++) {
             for (let j = 0; j < this.world.florestaMeshes[i].length; j++) {
                 if (this.world.florestaMeshes[i][j]) this.renderizador.scene.add(this.world.florestaMeshes[i][j]);
@@ -185,7 +191,7 @@ export class Jogo {
             this.renderizador.sombra.materialProfundidadeArvore.uniforms.uTexArvore.value = this.matArvoreFace.uniforms.uTexArvore.value;
         });
 
-        this.carro = new CarroVisual(this.renderizador.scene, this.veiculo, this.matOpaco, this.config);
+        this.carro = new CarroVisual(this.renderizador.scene, this.veiculo, this.matOpaco, this.uniforms, this.config);
         this.carro.carregarModeloPadrao();
 
         this.efeitos = new EfeitosDrift(
@@ -208,6 +214,23 @@ export class Jogo {
      * da pista que combina com para onde ele estava virado (assim também serve para virar o carro ao contrário).
      * É também como o carro é colocado na largada (a pista passa pela origem, no sentido +z).
      */
+    /** o que a grama em camadas precisa do mundo e do carro (mata, pista, rastro) */
+    private fontesGrama(): FontesGrama {
+        const w = this.world, a = this.config.arvore.arvores, e = this.config.estrada.estrada, dim = this.config.carro.dimensoes;
+        const f = this.veiculo.fisica;
+        return {
+            fatorMata: (x, z) => w.floresta.fatorMata(x, z),
+            distanciaEixo: (x, z) => w.estrada.distanciaEixo(x, z),
+            meiaLarguraPista: w.estrada.meiaLargura,
+            versao: `${w.floresta.seedAtual}|${w.seedPista}|${a.tamanhoRegioes}|${a.campoAberto}|${a.bordaRegioes}|${e.largura}|${e.anguloCurva}|${e.comprimentoCurva}`,
+            carro: {
+                x: f.position.x, z: f.position.z, yaw: f.yawAngle,
+                largura: Math.max(dim.largura, dim.largurarodas), comprimento: Math.max(dim.comprimento, dim.comprimentorodas + 0.6),
+                noChao: !this.veiculo.pulo.noAr,
+            },
+        };
+    }
+
     private reposicionarCarro() {
         const p = this.veiculo.getPosicao(), yaw = this.veiculo.getYawAngle();
         this.world.atualizarChunks(p.x, p.z, Infinity);       // garante terreno e pista em volta de onde o carro está
@@ -352,6 +375,9 @@ export class Jogo {
         const carroMudou = mudou(c.carro.dimensoes, a.carro.dimensoes) || mudou(c.carro.rodas, a.carro.rodas);
         const arvoreMudou = mudou(c.arvore.arvores, a.arvore.arvores);
         const gramaMudou = mudou(c.grama.grama, a.grama.grama);
+        // moitas e grama alta: o sorteio e a geometria (cor, brilho e alcance valem a cada quadro, sem refazer nada)
+        const cartoes = (m: typeof c.grama.moitas) => ({ quantidade: m.quantidade, altura: m.altura, distanciaEstrada: m.distanciaEstrada, cartoes: m.cartoes, porGrupo: m.porGrupo });
+        const moitasMudou = mudou(cartoes(c.grama.moitas), cartoes(a.grama.moitas)) || mudou(cartoes(c.grama.gramaAlta), cartoes(a.grama.gramaAlta));
         const opcoesMudou = mudou(c.opcoes, a.opcoes);
         // a geometria da pista reconstrói o terreno; as marcações (só visual) só refazem as faixas
         const geoPista = (e: typeof c.estrada.estrada) => ({
@@ -376,6 +402,8 @@ export class Jogo {
             this.world.gramaMesh.geometry = geometriaDe(gerarGeometriaTufo(this.config));
             this.vegetacaoPendente = true;
         }
+
+        if (moitasMudou) { for (const k of this.world.cartoes) k.reconstruirGeometria(); this.vegetacaoPendente = true; }
 
         if (opcoesMudou) { this.carro.setRodasVisiveis(c.opcoes.rodasVisiveis); this.aplicarEstiloVisual(); }
         if (terrenoMudou) this.terrenoDefasado = true;
@@ -411,6 +439,9 @@ export class Jogo {
         this.renderizador.sombra.atualizarMatriz(lightDir, this.alvoSombraTmp);
 
         this.world.gramaMesh.visible = false;
+        const cartoesVisiveis = this.world.cartoes.map((k) => k.mesh.visible);
+        for (const k of this.world.cartoes) k.mesh.visible = false;   // cartões sem alpha test no passe de sombra: não projetam
+        this.gramaCamadas.grupo.visible = false;
         this.ceu.setVisivel(false);
         this.efeitos.setVisivel(false);
         this.world.atualizarFlorestaLods(p, true);
@@ -442,6 +473,8 @@ export class Jogo {
         this.world.modoSombra(false, p.x, p.z);
         this.uniforms.uShadowOn.value = 1;
         this.world.gramaMesh.visible = true;
+        this.world.cartoes.forEach((k, i) => { k.mesh.visible = cartoesVisiveis[i]; });
+        this.gramaCamadas.grupo.visible = true;
         this.ceu.setVisivel(true);
         this.efeitos.setVisivel(true);
     }
@@ -591,6 +624,9 @@ export class Jogo {
         const nG = this.world.estiloPS2 ? 0 : this.world.grama.selecionar(this.renderizador.camera.position, false, this.world.gramaLote, this.world.gramaLoteCor);
         this.world.atualizarGrama(nG);
         this.world.gramaMesh.count = nG;
+        this.world.atualizarCartoes(this.renderizador.camera.position);
+        this.gramaCamadas.atualizar(this.world.meshesTerreno(), this.world.terreno.tamanhoChunk, this.renderizador.camera.position,
+            performance.now() / 1000, this.world.estiloPS2, this.fontesGrama());
         mon.marca('arvores/grama');
 
         const e = this.renderizador.camera.matrixWorld.elements;
@@ -654,6 +690,9 @@ export class Jogo {
         this.matArvoreCruz.dispose();
         this.matArvoreFace.dispose();
         this.matGrama.dispose();
+        this.matMoita.dispose();
+        this.matGramaAlta.dispose();
+        this.gramaCamadas.dispose();
         liberarTexturasPS2();
         this.ceu?.dispose();
         this.efeitos?.dispose();
