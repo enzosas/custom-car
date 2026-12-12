@@ -236,6 +236,8 @@ export function criarMaterialTerreno(u: UniformsCompartilhados): THREE.ShaderMat
             uCorMediaTerraBorda: { value: new THREE.Vector3(0.4, 0.33, 0.24) },
             uFotoTerraBorda: { value: 0 },
             uCorAsfalto: { value: new THREE.Vector3(0.25, 0.25, 0.28) },
+            uTexAsfaltoNeve: { value: null as THREE.Texture | null },   // public/texturas/asfalto_neve.jpg
+            uFotoAsfaltoNeve: { value: 0 },
         },
     });
 }

@@ -556,7 +556,13 @@ export class Estrada {
                         if (asfalto) {
                             C.push(COR_ASFALTO[0], COR_ASFALTO[1], COR_ASFALTO[2]);
                             if (coresGradePS2) C2.push(COR_ASFALTO[0], COR_ASFALTO[1], COR_ASFALTO[2]);
-                            if (supGrade) SUP.push(0, 0, 0, 0);
+                            // o asfalto também leva os pesos de superfície do chão em volta: a beira irregular do retro
+                            // não põe terra sobre a neve e a pedra (o detalhe do asfalto não usa esses pesos)
+                            if (supGrade) {
+                                const m1 = ((tz[1] - tz[2]) * (xs[q] - tx[2]) + (tx[2] - tx[1]) * (zs[q] - tz[2])) / det;
+                                const m2 = ((tz[2] - tz[0]) * (xs[q] - tx[2]) + (tx[0] - tx[2]) * (zs[q] - tz[2])) / det;
+                                for (let c4 = 0; c4 < 4; ++c4) SUP.push(m1 * supGrade[k0 / 3 * 4 + c4] + m2 * supGrade[k1 / 3 * 4 + c4] + (1 - m1 - m2) * supGrade[k2 / 3 * 4 + c4]);
+                            }
                             continue;
                         }
                         const l1 = ((tz[1] - tz[2]) * (xs[q] - tx[2]) + (tx[2] - tx[1]) * (zs[q] - tz[2])) / det;

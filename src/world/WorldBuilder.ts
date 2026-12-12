@@ -9,7 +9,7 @@ import { gerarGeometriasArvore, gerarCartoesArvore } from './Arvore';
 import { geometriaDe } from '@/graphics/Malha';
 import { CAMADA_ARVORE_PS2 } from '@/graphics/ShadowMap';
 import { definirEstiloMaterial } from '@/graphics/materialPrincipal';
-import { texturasChao, texturaArvores, carregarTexturaArvores, definirTexturaArvores, carregarTexturaGrama, definirTexturaGrama, texturaSuperficies, carregarTexturaSuperficies, carregarTexturaTerra, definirTexturaSuperficies, TILE_CHAO } from '@/graphics/texturasPS2';
+import { texturasChao, texturaArvores, carregarTexturaArvores, definirTexturaArvores, carregarTexturaGrama, definirTexturaGrama, carregarTexturaAsfalto, definirTexturaAsfalto, texturaSuperficies, carregarTexturaSuperficies, carregarTexturaTerra, definirTexturaSuperficies, TILE_CHAO } from '@/graphics/texturasPS2';
 
 /**
  * Com o carro andando, a montagem do mundo faz UMA etapa por frame: as faixas de um chunk perto do carro, ou o terreno
@@ -156,8 +156,9 @@ export class WorldBuilder {
      * por código; se não, nada muda. Chamar uma vez ao iniciar; funciona mesmo que o estilo PS2 seja ligado antes de terminar.
      */
     async carregarTexturasExternas() {
-        const [grama, sup, terra, arvores] = await Promise.all([
-            carregarTexturaGrama(), carregarTexturaSuperficies(), carregarTexturaTerra(), carregarTexturaArvores(),
+        const [grama, sup, terra, arvores, asfalto, asfaltoNeve] = await Promise.all([
+            carregarTexturaGrama(), carregarTexturaSuperficies(), carregarTexturaTerra(), carregarTexturaArvores(), carregarTexturaAsfalto(),
+            carregarTexturaTerra('asfalto_neve.jpg'),
             ...this.cartoes.map((c) => c.carregarFoto()),
         ]);
         if (arvores) {
@@ -176,6 +177,17 @@ export class WorldBuilder {
             definirTexturaGrama(grama);
             if (this.estiloPS2) this.matTerreno.uniforms.uTexGrama.value = texturasChao().grama;
             console.log('textura de grama carregada de texturas/grama.jpg');
+        }
+        if (asfalto) {
+            definirTexturaAsfalto(asfalto);
+            if (this.estiloPS2) this.matTerreno.uniforms.uTexAsfalto.value = texturasChao().asfalto;
+            console.log('textura de asfalto carregada de texturas/asfalto.jpg');
+        }
+        if (asfaltoNeve) {
+            // asfalto no bioma de neve: a foto com a cor dela
+            this.matTerreno.uniforms.uTexAsfaltoNeve.value = asfaltoNeve.textura;
+            this.matTerreno.uniforms.uFotoAsfaltoNeve.value = 1;
+            console.log('asfalto da neve carregado de texturas/asfalto_neve.jpg');
         }
         if (sup) {
             definirTexturaSuperficies(sup.textura);

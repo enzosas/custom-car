@@ -390,6 +390,20 @@ export async function carregarTexturaGrama(): Promise<THREE.DataTexture | null> 
     return criarTextura(pixelsDetalheDeFoto(px), TAM_EXTERNA, TAM_EXTERNA);
 }
 
+/** public/texturas/asfalto.jpg, se existir: a foto vira o detalhe do asfalto (só o claro e escuro; a cor vem do vértice) */
+export async function carregarTexturaAsfalto(): Promise<THREE.DataTexture | null> {
+    const minha = geracao;
+    const px = await lerPixelsDeImagem('asfalto.jpg');
+    if (!px || minha !== geracao) return null;
+    return criarTextura(pixelsDetalheDeFoto(px), TAM_EXTERNA, TAM_EXTERNA);
+}
+
+/** troca a textura do asfalto (a foto carregada); a anterior é descartada */
+export function definirTexturaAsfalto(tex: THREE.DataTexture) {
+    if (cacheAsfalto) cacheAsfalto.dispose();
+    cacheAsfalto = tex;
+}
+
 /** troca a textura de grama (a foto carregada); a anterior é descartada */
 export function definirTexturaGrama(tex: THREE.DataTexture) {
     if (cacheGrama) cacheGrama.dispose();

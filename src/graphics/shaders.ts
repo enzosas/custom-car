@@ -216,6 +216,9 @@ uniform sampler2D uTexTerraBorda;
 uniform vec3 uCorMediaTerraBorda;
 uniform float uFotoTerraBorda;     // 1 = foto carregada
 uniform vec3 uCorAsfalto;
+// asfalto no bioma de neve: a foto asfalto_neve.jpg com a cor dela (neve suja sobre o asfalto)
+uniform sampler2D uTexAsfaltoNeve;
+uniform float uFotoAsfaltoNeve;    // 1 = foto carregada
 ${glslBordaPista}
 #endif
 
@@ -261,15 +264,25 @@ void main() {
     fotoTerra *= mix(vec3(1.0), vColor / max(uCorMediaTerra, vec3(0.02)), uInfluenciaTerra);
     albedo += fotoTerra * (wSup.w * uFotoTerra * (1.0 - clamp(vAsfalto, 0.0, 1.0)));
 
+    // asfalto na neve: a foto de asfalto com neve, com a cor dela (o asfalto leva os pesos de superfície do chão em volta)
+    float wAsfNeve = uFotoAsfaltoNeve * smoothstep(0.15, 0.6, wSup.y);
+    vec3 corAsfNeve = vec3(0.0);
+    if (wAsfNeve > 0.0) {
+        corAsfNeve = texture2D(uTexAsfaltoNeve, pTex / uTexTile.z + uTexOffA.xy).rgb;
+        corAsfNeve *= mix(1.0, clamp(dot(texture2D(uTexAsfaltoNeve, pTex / uTexTile.w + uTexOffA.zw).rgb, vec3(0.333)) * 2.0, 0.6, 1.4), 0.4);
+        if (vAsfalto > 0.5) albedo = mix(albedo, corAsfNeve, wAsfNeve);
+    }
+
     // beira da pista irregular: a borda do asfalto ondula, e por fora uma faixa de terra que se mistura com a grama
     if (uBordaPista.w > 0.5 && vBorda < 30.0) {
-        float fatorBP = 1.0 - clamp(wSup.x + wSup.y + wSup.z, 0.0, 1.0);
+        // um pouco de rocha, neve ou areia já basta para tirar a terra (na transição os pesos ficam pela metade)
+        float fatorBP = 1.0 - smoothstep(0.0, 0.25, wSup.x + wSup.y + wSup.z);
         vec3 bp = bordaPista(vBorda, vAsfalto, vMundoXZ, fatorBP);
         vec3 terraB = uCorMediaTerraBorda;
         if (uFotoTerraBorda > 0.5) terraB = mix(texture2D(uTexTerraBorda, pTex / uTileSup.x + uOffSup.xy).rgb, uCorMediaTerraBorda, semDetalhe);
         if (bp.x < 0.0) {
             // parece asfalto (também onde a malha é grama mas a borda ondulou para fora); perto da beira, empoeirado
-            vec3 asf = vAsfalto > 0.5 ? albedo : uCorAsfalto * mix(detAsfalto, vec3(1.0), semDetalhe);
+            vec3 asf = vAsfalto > 0.5 ? albedo : mix(uCorAsfalto * mix(detAsfalto, vec3(1.0), semDetalhe), corAsfNeve, wAsfNeve);
             float poeira = (1.0 - smoothstep(0.0, max(uBordaPista.z, 0.01), -bp.x)) * (0.45 + 0.55 * bp.z) * fatorBP;
             albedo = mix(asf, uCorMediaTerraBorda, 0.5 * poeira);
         } else {
@@ -541,7 +554,7 @@ void main() {
     vBloqueio = clamp(aAsfalto, 0.0, 1.0) + clamp(aSup.x + aSup.y + aSup.z + aSup.w, 0.0, 1.0);
     vBorda = aBorda;
     vAsf = aAsfalto;
-    vFatorBP = 1.0 - clamp(aSup.x + aSup.y + aSup.z, 0.0, 1.0);
+    vFatorBP = 1.0 - smoothstep(0.0, 0.25, aSup.x + aSup.y + aSup.z);
     gl_Position = projectionMatrix * mvPos;
 }
 `;
