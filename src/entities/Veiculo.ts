@@ -8,6 +8,8 @@ import { v3, add, sub, mul, dot, len, cross, norm, mixV } from '@/graphics/vec';
 import type { Malha } from '@/graphics/Malha';
 
 export type AlturaFn = (x: number, z: number) => number;
+/** obstáculos cilíndricos verticais (troncos) a menos de `alcance` de (x, z): cb(x, z, raio) para cada um */
+export type ObstaculosFn = (x: number, z: number, alcance: number, cb: (ox: number, oz: number, raio: number) => void) => void;
 
 /** Construtor de malha com winding corrigido (adicionarQuadComNormal) */
 class Builder {
@@ -224,6 +226,54 @@ export class Veiculo {
     }
 
     constructor(private config = GAME_CONFIG) { }
+
+    /** fonte dos troncos para a colisão (Jogo liga na floresta) */
+    obstaculos: ObstaculosFn | null = null;
+
+    /**
+     * Colisão com os troncos: o carro é um retângulo (largura x comprimento da carroceria) e cada tronco um círculo.
+     * Onde se sobrepõem, o carro é empurrado para fora e perde a velocidade na direção do tronco (com um pouco de
+     * quique); a velocidade ao longo do tronco fica, então uma batida de raspão só desvia.
+     */
+    private resolverColisoes() {
+        const fn = this.obstaculos;
+        if (!fn) return;
+        const f = this.fisica, dim = this.config.carro.dimensoes;
+        const hw = Math.max(0.1, dim.largura * 0.5), hl = Math.max(0.1, dim.comprimento * 0.5);
+        const quique = clamp(this.config.arvore.colisao?.quique ?? 0.25, 0, 1);
+        for (let it = 0; it < 2; ++it) {
+            const fx = Math.sin(f.yawAngle), fz = Math.cos(f.yawAngle);      // frente
+            const rx = Math.cos(f.yawAngle), rz = -Math.sin(f.yawAngle);     // direita
+            let bateu = false;
+            fn(f.position.x, f.position.z, Math.hypot(hw, hl) + 3, (ox, oz, raio) => {
+                const dx = ox - f.position.x, dz = oz - f.position.z;
+                const lx = dx * rx + dz * rz, lz = dx * fx + dz * fz;          // tronco no referencial do carro
+                const cx = clamp(lx, -hw, hw), cz = clamp(lz, -hl, hl);
+                let nx = lx - cx, nz = lz - cz;
+                const d = Math.hypot(nx, nz);
+                let pen: number;
+                if (d > 1e-5) {
+                    if (d >= raio) return;
+                    nx /= d; nz /= d; pen = raio - d;
+                } else {
+                    // o centro do tronco está dentro do retângulo: sai pelo lado mais perto
+                    const sx = hw - Math.abs(lx), sz = hl - Math.abs(lz);
+                    if (sx < sz) { nx = Math.sign(lx) || 1; nz = 0; pen = sx + raio; }
+                    else { nx = 0; nz = Math.sign(lz) || 1; pen = sz + raio; }
+                }
+                // normal no mundo, do carro para o tronco
+                const wx = nx * rx + nz * fx, wz = nx * rz + nz * fz;
+                f.position = v3(f.position.x - wx * pen, f.position.y, f.position.z - wz * pen);
+                const vn = f.velocity.x * wx + f.velocity.z * wz;
+                if (vn > 0) {
+                    const k = vn * (1 + quique);
+                    f.velocity = v3(f.velocity.x - wx * k, f.velocity.y, f.velocity.z - wz * k);
+                }
+                bateu = true;
+            });
+            if (!bateu) break;
+        }
+    }
 
     // ---------- geometria ----------
     gerarMalhaChassi() { return gerarGeometriaChassi(this.config); }
@@ -624,6 +674,7 @@ export class Veiculo {
         // a velocidade do carro é ao longo do chão: numa rampa, a parte horizontal do caminho é menor (a vertical vem
         // do próprio chão subindo ou descendo sob as rodas)
         f.position = add(f.position, mul(f.velocity, dt * this.cosRampaNoMovimento()));
+        this.resolverColisoes();
 
         this.calcularPosicoesRodas(dt, forward, right, alturaFn);
 

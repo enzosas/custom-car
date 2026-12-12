@@ -211,6 +211,13 @@ export const ABAS: AbaDef[] = [
   {
     titulo: 'arvore config', secoes: [
       {
+        titulo: 'colisao com o tronco', caminho: ['arvore', 'colisao'], campos: [
+          { nome: 'escalaRaio', apresentacao: 'tamanho do tronco na colisao', percentual: true, tipo: 'float', min: 0 },
+          { nome: 'quique', apresentacao: 'quique na batida', percentual: true, tipo: 'float', min: 0, max: 1 },
+        ],
+        interruptores: [{ nome: 'ligada', rotulo: 'colisao com as arvores' }],
+      },
+      {
         titulo: 'arvores', caminho: ['arvore', 'arvores'], campos: [
           { nome: 'quantidade', apresentacao: 'quantidade', tipo: 'uint' },
           { nome: 'alturaTronco', apresentacao: 'altura do tronco', unidade: 'm', tipo: 'float' },

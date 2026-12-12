@@ -151,6 +151,8 @@ export class Jogo {
         for (const k of ['uInfluenciaTerra', 'uTileSup', 'uOffSup', 'uTexGrama', 'uTexTile', 'uTexOffG', 'uContrasteGrama', 'uCorDetalheGrama', 'uMeiaPista', 'uBordaPista']) ug[k] = ut[k];
         // a faixa de terra da beira da pista usa a mesma foto das manchas sem grama
         ut.uTexTerraBorda = ug.uTexTerra; ut.uCorMediaTerraBorda = ug.uCorMediaTerra; ut.uFotoTerraBorda = ug.uFotoTerra;
+        // o carro bate nos troncos das árvores
+        this.veiculo.obstaculos = (x, z, alcance, cb) => this.world.floresta.paraCadaTronco(x, z, alcance, cb);
         Entrada.iniciar(canvas);
     }
 

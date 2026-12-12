@@ -14,7 +14,11 @@ interface DadosChunk {
     n: number;
     posicoes: Float32Array;    // x,y,z de cada árvore
     matrizes: Float32Array;    // matriz 4x4 (coluna-maior) de cada árvore
+    escalas: Float32Array;     // sRaio, sAltura de cada árvore (para o raio do tronco na colisão)
 }
+
+/** no estilo retro, o tronco da foto ocupa ~2,5% da largura do cartão (que é metade da altura da árvore) */
+const TRONCO_FOTO_RETRO = 0.025 * 0.5;
 
 /** As árvores moram nos chunks do terreno: nascem quando o chunk é carregado e somem quando ele é descartado. */
 export class Floresta {
@@ -38,6 +42,30 @@ export class Floresta {
     }
 
     limpar() { this.chunks.clear(); this.quantidade = 0; }
+
+    /**
+     * Troncos a menos de `alcance` m de (x, z): chama cb(xTronco, zTronco, raio) para cada um. O tronco é um cilindro
+     * vertical: no low poly com o raio do tronco desenhado; no retro com a largura do tronco na foto do cartão.
+     */
+    paraCadaTronco(x: number, z: number, alcance: number, cb: (tx: number, tz: number, raio: number) => void) {
+        const a = this.config.arvore.arvores;
+        const col = this.config.arvore.colisao;
+        if (!col?.ligada) return;
+        const retro = !!this.config.opcoes.estiloPS2;
+        const escala = Math.max(0, col.escalaRaio ?? 1);
+        for (const d of this.chunks.values()) {
+            const cdx = d.x - x, cdz = d.z - z, lim = alcance + d.raio;
+            if (cdx * cdx + cdz * cdz > lim * lim) continue;
+            const P = d.posicoes, E = d.escalas;
+            for (let i = 0; i < d.n; ++i) {
+                const tx = P[i * 3], tz = P[i * 3 + 2];
+                const dx = tx - x, dz = tz - z;
+                if (Math.abs(dx) > alcance || Math.abs(dz) > alcance) continue;
+                const raio = (retro ? a.alturaTronco * 1.85 * E[i * 2 + 1] * TRONCO_FOTO_RETRO : a.raioTronco * E[i * 2]) * escala;
+                if (raio > 0) cb(tx, tz, raio);
+            }
+        }
+    }
 
     /** seed atual (para quem guarda dados que dependem das regiões) */
     get seedAtual() { return this.seed; }
@@ -118,6 +146,7 @@ export class Floresta {
         const limiarClareira = 0.42;
         const pos: number[] = [];
         const mats: number[] = [];
+        const esc: number[] = [];
         let count = 0;
 
         /** cobertura vegetal da paleta no ponto (nada no deserto, na rocha e na neve) */
@@ -133,6 +162,7 @@ export class Floresta {
             const yTerreno = terreno.obterAlturaMundo(x, z);
             const y = yTerreno - pArvore.afundamentoBase * sAltura;
             pos.push(x, y, z);
+            esc.push(sRaio, sAltura);
 
             const m = new Mat4()
                 .translate({ x, y, z })
@@ -190,7 +220,7 @@ export class Floresta {
 
         this.chunks.set(chave, {
             x: x0 + tam * 0.5, z: z0 + tam * 0.5, raio: tam * 0.7072, n: count,
-            posicoes: new Float32Array(pos), matrizes: new Float32Array(mats),
+            posicoes: new Float32Array(pos), matrizes: new Float32Array(mats), escalas: new Float32Array(esc),
         });
         this.quantidade += count;
     }

@@ -179,6 +179,12 @@ export const GAME_CONFIG = {
             bordaRegioes: 0.5,       // 0..1: 0 = borda da mata marcada, 1 = a mata vai rareando aos poucos
             arvoresIsoladas: 30.0,   // grupos de 1 a 3 árvores por km² no campo aberto
         },
+        // o carro bate no tronco das árvores (um cilindro vertical). Fica fora de `arvores`: mudar não refaz a vegetação
+        colisao: {
+            ligada: true,
+            escalaRaio: 1.0,         // multiplica o raio do tronco (low poly: o raio desenhado; retro: o tronco da foto)
+            quique: 0.25,            // 0 = o carro para no tronco, 1 = volta com a mesma velocidade
+        },
         // distâncias (da câmera, em metros) em que cada árvore troca de nível de detalhe. Ficam fora de
         // `arvores` de propósito: mudar aqui não reconstrói a vegetação, vale no quadro seguinte.
         lod: {
