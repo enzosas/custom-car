@@ -148,7 +148,9 @@ export class Jogo {
         // as manchas de terra da grama em camadas usam o mesmo tamanho de foto e a mesma posição da terra do chão
         const ut = this.matTerreno.uniforms, ug = this.gramaCamadas.material.uniforms;
         // e os fios pegam a cor da mesma textura de grama do chão
-        for (const k of ['uInfluenciaTerra', 'uTileSup', 'uOffSup', 'uTexGrama', 'uTexTile', 'uTexOffG', 'uContrasteGrama', 'uCorDetalheGrama']) ug[k] = ut[k];
+        for (const k of ['uInfluenciaTerra', 'uTileSup', 'uOffSup', 'uTexGrama', 'uTexTile', 'uTexOffG', 'uContrasteGrama', 'uCorDetalheGrama', 'uMeiaPista', 'uBordaPista']) ug[k] = ut[k];
+        // a faixa de terra da beira da pista usa a mesma foto das manchas sem grama
+        ut.uTexTerraBorda = ug.uTexTerra; ut.uCorMediaTerraBorda = ug.uCorMediaTerra; ut.uFotoTerraBorda = ug.uFotoTerra;
         Entrada.iniciar(canvas);
     }
 

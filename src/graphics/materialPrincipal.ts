@@ -229,6 +229,13 @@ export function criarMaterialTerreno(u: UniformsCompartilhados): THREE.ShaderMat
             uCorMediaTerra: { value: new THREE.Vector3(0.4, 0.3, 0.2) },
             uFotoTerra: { value: 0.0 },
             uInfluenciaTerra: { value: 0.15 },     // 0 = a foto original, 1 = cor do terreno (a foto só varia o claro e escuro)
+            // beira da pista irregular (ver glslBordaPista); a foto é a das manchas da grama em camadas (Jogo liga os uniforms)
+            uMeiaPista: { value: 4.0 },
+            uBordaPista: { value: new THREE.Vector4(0, 0, 0, 0) },
+            uTexTerraBorda: { value: null as THREE.Texture | null },
+            uCorMediaTerraBorda: { value: new THREE.Vector3(0.4, 0.33, 0.24) },
+            uFotoTerraBorda: { value: 0 },
+            uCorAsfalto: { value: new THREE.Vector3(0.25, 0.25, 0.28) },
         },
     });
 }

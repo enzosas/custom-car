@@ -315,6 +315,14 @@ export const ABAS: AbaDef[] = [
         ],
         interruptores: [{ nome: 'marcacoes', rotulo: 'marcacoes da pista' }],
       },
+      {
+        titulo: 'beira da pista', caminho: ['estrada', 'beira'], somenteRetro: true, campos: [
+          { nome: 'recorte', apresentacao: 'recorte da borda', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'larguraTerra', apresentacao: 'largura da faixa de terra', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'poeira', apresentacao: 'poeira no asfalto', unidade: 'm', tipo: 'float', min: 0 },
+        ],
+        interruptores: [{ nome: 'ligada', rotulo: 'beira irregular ligada' }],
+      },
     ]
   },
   {

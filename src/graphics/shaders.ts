@@ -88,6 +88,38 @@ float calcularSombra(vec4 posLuz, vec3 normal, vec3 lDir) {
 }
 `;
 
+// Beira da pista irregular (estilo retro): a borda do asfalto ondula com um ruído e, por fora dela, uma faixa de terra
+// que se mistura com a grama. aBorda: na grama, quanto o vértice está fora do asfalto (m); no asfalto, a posição lateral
+// com sinal (-meia largura .. +meia largura). Usado pelo terreno e pela grama em camadas (que some na faixa de terra).
+export const glslBordaPista = /* glsl */ `
+uniform float uMeiaPista;
+uniform vec4  uBordaPista;         // x = recorte da borda (m), y = largura da faixa de terra (m), z = poeira no asfalto (m), w = 1 ligado
+float hashBP(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float ruidoBP(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hashBP(i), hashBP(i + vec2(1.0, 0.0)), f.x), mix(hashBP(i + vec2(0.0, 1.0)), hashBP(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// x = distância à borda IRREGULAR (m, > 0 fora do asfalto), y = quanto de terra (0..1, só fora), z = ruído fino (0..1).
+// fator: 1 na grama, 0 na rocha, neve e areia. Ali não há terra: a borda continua irregular, mas só com o asfalto
+// avançando em lascas sobre o chão (o asfalto não sabe a cor do chão em volta, então ele nunca recua)
+vec3 bordaPista(float borda, float asfalto, vec2 mundo, float fator) {
+    float de = asfalto > 0.5 ? -(uMeiaPista - abs(borda)) : borda;
+    float nF = ruidoBP(mundo / 0.3), nM = ruidoBP(mundo / 1.5 + 13.0), nG = ruidoBP(mundo / 8.0 + 31.0);
+    // a terra avança sobre o asfalto (+) ou recua (-), em lascas de ~30 cm e ondas de ~1,5 m; mais para dentro que para fora
+    float desloc = uBordaPista.x * (0.6 * (nF - 0.5) + 1.2 * (nM - 0.5) + 0.2);
+    float dd = de + mix(min(desloc - 0.35 * uBordaPista.x, 0.0), desloc, fator);
+    float larg = max(uBordaPista.y * (1.0 + 0.9 * (nG - 0.5)), 0.05);
+    float a0 = 1.0 - smoothstep(0.0, larg, dd);
+    float terra = clamp(a0 * 1.6 + 0.6 * (nF - 0.5) + 0.5 * (nM - 0.5) - 0.3, 0.0, 1.0) * step(0.0, dd) * fator;
+    return vec3(dd, terra, nF);
+}
+`;
+
 export const vertexPrincipal = /* glsl */ `
 varying vec3 vRel;                 // posição relativa à câmera, nos eixos do MUNDO (valores pequenos)
 varying vec3 vColor;
@@ -95,6 +127,9 @@ varying vec4 vFragPosLightSpace;
 #ifdef TEXTURA_CHAO
 attribute float aAsfalto;          // 1 nos pedaços de asfalto, 0 no resto do terreno (ver Estrada.gerarMalhaTerrenoChunk)
 varying float vAsfalto;
+attribute float aBorda;            // distância à borda do asfalto (ver glslBordaPista)
+varying float vBorda;
+varying vec2 vMundoXZ;
 attribute vec4 aSup;               // pesos [rocha, neve, areia, terra] do vértice (ver Terreno.preencherAtributosChunk)
 varying vec4 vSup;
 #endif
@@ -121,6 +156,8 @@ void main() {
 #ifdef TEXTURA_CHAO
     vAsfalto = aAsfalto;
     vSup = aSup;
+    vBorda = aBorda;
+    vMundoXZ = modelMatrix[3].xz + position.xz;
 #endif
 #ifdef USE_INSTANCING_COLOR
     vColor *= instanceColor;         // cor por instância (tufos de grama: a cor do terreno sob cada um)
@@ -172,6 +209,14 @@ uniform sampler2D uTexTerra;
 uniform vec3 uCorMediaTerra;       // cor média da foto
 uniform float uFotoTerra;          // 1 = há foto (a terra de outono usa a foto), 0 = usa o detalhe do canal A de uTexSup
 uniform float uInfluenciaTerra;    // 0 = a foto original, 1 = cor do bioma com a foto só variando o claro e escuro
+// beira da pista: faixa de terra com a foto das manchas da grama (terra_grama.jpg)
+varying float vBorda;
+varying vec2 vMundoXZ;
+uniform sampler2D uTexTerraBorda;
+uniform vec3 uCorMediaTerraBorda;
+uniform float uFotoTerraBorda;     // 1 = foto carregada
+uniform vec3 uCorAsfalto;
+${glslBordaPista}
 #endif
 
 
@@ -215,6 +260,23 @@ void main() {
     fotoTerra = mix(fotoTerra, uCorMediaTerra, semDetalhe);
     fotoTerra *= mix(vec3(1.0), vColor / max(uCorMediaTerra, vec3(0.02)), uInfluenciaTerra);
     albedo += fotoTerra * (wSup.w * uFotoTerra * (1.0 - clamp(vAsfalto, 0.0, 1.0)));
+
+    // beira da pista irregular: a borda do asfalto ondula, e por fora uma faixa de terra que se mistura com a grama
+    if (uBordaPista.w > 0.5 && vBorda < 30.0) {
+        float fatorBP = 1.0 - clamp(wSup.x + wSup.y + wSup.z, 0.0, 1.0);
+        vec3 bp = bordaPista(vBorda, vAsfalto, vMundoXZ, fatorBP);
+        vec3 terraB = uCorMediaTerraBorda;
+        if (uFotoTerraBorda > 0.5) terraB = mix(texture2D(uTexTerraBorda, pTex / uTileSup.x + uOffSup.xy).rgb, uCorMediaTerraBorda, semDetalhe);
+        if (bp.x < 0.0) {
+            // parece asfalto (também onde a malha é grama mas a borda ondulou para fora); perto da beira, empoeirado
+            vec3 asf = vAsfalto > 0.5 ? albedo : uCorAsfalto * mix(detAsfalto, vec3(1.0), semDetalhe);
+            float poeira = (1.0 - smoothstep(0.0, max(uBordaPista.z, 0.01), -bp.x)) * (0.45 + 0.55 * bp.z) * fatorBP;
+            albedo = mix(asf, uCorMediaTerraBorda, 0.5 * poeira);
+        } else {
+            albedo = vAsfalto > 0.5 ? terraB : mix(albedo, terraB, bp.y);
+        }
+        albedo *= 1.0 - 0.2 * exp(-abs(bp.x) / 0.04);     // risco escuro na quebra do asfalto
+    }
 #endif
 
 #ifdef NUVEM
@@ -441,7 +503,11 @@ void main() {
 export const vertexGramaCamadas = /* glsl */ `
 attribute vec3 colorPS2;
 attribute float aAsfalto;
+attribute float aBorda;
 attribute vec4 aSup;
+varying float vBorda;
+varying float vAsf;
+varying float vFatorBP;
 uniform float uAlturaCamadas;
 uniform float uVentoCamadas;
 uniform float uTempo;
@@ -473,6 +539,9 @@ void main() {
     vRel = mvPos.xyz * mat3(viewMatrix);
     vCor = colorPS2;
     vBloqueio = clamp(aAsfalto, 0.0, 1.0) + clamp(aSup.x + aSup.y + aSup.z + aSup.w, 0.0, 1.0);
+    vBorda = aBorda;
+    vAsf = aAsfalto;
+    vFatorBP = 1.0 - clamp(aSup.x + aSup.y + aSup.z, 0.0, 1.0);
     gl_Position = projectionMatrix * mvPos;
 }
 `;
@@ -481,6 +550,10 @@ export const fragmentGramaCamadas = /* glsl */ `
 ${glslHorizonte}
 ${glslHashArvore}
 ${glslSombra}
+${glslBordaPista}
+varying float vBorda;
+varying float vAsf;
+varying float vFatorBP;
 varying vec3 vRel;
 varying vec3 vCor;
 varying float vBloqueio;
@@ -578,6 +651,13 @@ void main() {
     h *= mix(uAlturaEncosta, 1.0, smoothstep(uCosEncosta.y, uCosEncosta.x, normal.y));   // encosta íngreme: curta
     h *= 1.0 - 0.5 * falha;
     if (hash12(s + 53.1) < falha) h = 0.0;
+    // beira da pista: sem grama onde a borda irregular cobre de asfalto, e rareando na faixa de terra
+    if (uBordaPista.w > 0.5 && vBorda < 30.0) {
+        vec3 bp = bordaPista(vBorda, vAsf, vMundo, vFatorBP);
+        if (bp.x < 0.0) h = 0.0;
+        h *= 1.0 - 0.6 * bp.y;
+        if (hash12(s + 71.3) < bp.y) h = 0.0;
+    }
     h *= 1.0 - 0.85 * deitada;
     h *= alcance;
 

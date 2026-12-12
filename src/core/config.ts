@@ -251,6 +251,13 @@ export const GAME_CONFIG = {
             linhaMargem: 0.4,        // m: distância entre a borda do asfalto e a linha lateral
             tracoComprimento: 5.0,   // m: comprimento de cada traço da linha central
             tracoVao: 7.5,           // m: espaço entre os traços (0 = linha central contínua)
+        },
+        // beira da pista (só no estilo retro): a borda do asfalto ondula e, por fora, uma faixa de terra se mistura com a grama
+        beira: {
+            ligada: true,
+            recorte: 0.25,           // m: quanto a borda do asfalto ondula para dentro e para fora
+            larguraTerra: 1.2,       // m: largura média da faixa de terra por fora do asfalto
+            poeira: 0.6,             // m: faixa empoeirada no asfalto, junto da borda
         }
     },
     luz: {

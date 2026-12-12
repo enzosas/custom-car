@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GAME_CONFIG } from '@/core/config';
 import { Terreno, type AtributosChunk } from './Terreno';
-import { Estrada, PASSO } from './Estrada';
+import { Estrada, PASSO, BORDA_LONGE } from './Estrada';
 import { Floresta } from './Floresta';
 import { Grama, gerarGeometriaTufo } from './Grama';
 import { CamadaCartoes } from './CamadaCartoes';
@@ -136,6 +136,10 @@ export class WorldBuilder {
         this.matTerreno.uniforms.uInfluenciaTerra.value = Math.max(0, Math.min(1, influenciaCorTerrenoTerra));
         this.matTerreno.uniforms.uContrasteGrama.value = contrasteGrama;
         this.matTerreno.uniforms.uCorDetalheGrama.value = corDetalheGrama;
+        // beira da pista irregular
+        const b = this.config.estrada.beira;
+        this.matTerreno.uniforms.uMeiaPista.value = this.estrada.meiaLargura;
+        (this.matTerreno.uniforms.uBordaPista.value as THREE.Vector4).set(Math.max(0, b.recorte), Math.max(0, b.larguraTerra), Math.max(0, b.poeira), b.ligada ? 1 : 0);
     }
 
     /** atlas das árvores do estilo PS2 nos dois materiais de cartão (o tamanho entra no cálculo do mipmap do shader) */
@@ -319,6 +323,7 @@ export class WorldBuilder {
         corPS2.setUsage(THREE.DynamicDrawUsage);
         geo.setAttribute('colorPS2', corPS2);
         geo.setAttribute('aAsfalto', new THREE.BufferAttribute(new Float32Array(n * n), 1));   // chunk comum: sem asfalto (zeros)
+        geo.setAttribute('aBorda', new THREE.BufferAttribute(new Float32Array(n * n).fill(BORDA_LONGE), 1));   // longe da pista
         const sup = new THREE.BufferAttribute(new Float32Array(n * n * 4), 4);                // pesos [rocha, neve, areia, terra] (estilo PS2)
         sup.setUsage(THREE.DynamicDrawUsage);
         geo.setAttribute('aSup', sup);
@@ -347,6 +352,7 @@ export class WorldBuilder {
             geo.setAttribute('position', new THREE.BufferAttribute(malha.positions, 3));
             geo.setAttribute('color', new THREE.BufferAttribute(malha.colors, 3));
             if (malha.superficie) geo.setAttribute('aAsfalto', new THREE.BufferAttribute(malha.superficie, 1));
+            if (malha.borda) geo.setAttribute('aBorda', new THREE.BufferAttribute(malha.borda, 1));
             if (malha.colorsPS2) geo.setAttribute('colorPS2', new THREE.BufferAttribute(malha.colorsPS2, 3));
             if (malha.sup) geo.setAttribute('aSup', new THREE.BufferAttribute(malha.sup, 4));
             geo.setIndex(new THREE.BufferAttribute(malha.indices, 1));

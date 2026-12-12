@@ -152,6 +152,8 @@ export class GramaCamadas {
                 uTexTerra: { value: null as THREE.Texture | null },   // public/texturas/terra_grama.jpg (as manchas sem grama)
                 uCorMediaTerra: { value: new THREE.Vector3(0.4, 0.3, 0.2) },
                 uFotoTerra: { value: 0 },
+                uMeiaPista: { value: 4.0 },                           // trocados pelos do terreno (Jogo)
+                uBordaPista: { value: new THREE.Vector4(0, 0, 0, 0) },
             },
         });
         this.garantirCapacidade(32);

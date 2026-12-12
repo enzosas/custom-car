@@ -33,6 +33,8 @@ const COR_MARCACAO = [0.95, 0.95, 0.95];
 const ELEVACAO_MARCACAO = 0.012;   // m
 /** distância máxima entre as seções de uma fita: para ela acompanhar as quebras entre os triângulos do terreno */
 const PASSO_FITA = 1;              // m
+/** atributo aBorda: valor dos vértices longe da pista (m fora do asfalto), e dos chunks sem pista */
+export const BORDA_LONGE = 50;
 /** distância aproximada entre os pontos que seguem a curva da borda do asfalto dentro de um triângulo */
 const ESPACO_BORDA = 2.5;          // m
 /** quanto além da menor distância um trecho da pista ainda pesa na cota do terreno (ver consultarCota) */
@@ -489,6 +491,17 @@ export class Estrada {
 
         const P: number[] = [], C: number[] = [], I: number[] = [];
         const S: number[] = [];                                 // 1 = vértice de asfalto, 0 = grama (um por vértice de P)
+        // distância à borda do asfalto, para a beira irregular do estilo retro: na grama, quanto o vértice está FORA do
+        // asfalto (m, >= 0, limitado a BORDA_LONGE); no asfalto, a posição lateral com sinal (-hw..hw), que interpola certo
+        // de uma borda à outra (a distância a uma borda só seria 0 nos dois lados e no meio também)
+        const B: number[] = [];
+        const lateral = (x: number, z: number): number => {
+            if (!this.consultar(x, z, R)) return 0;
+            const pa = this.pt(this.resI), pb = this.pt(this.resI + 1);
+            const lado = (pb.x - pa.x) * (z - pa.z) - (pb.z - pa.z) * (x - pa.x) >= 0 ? 1 : -1;
+            return lado * Math.min(this.resD, hw);
+        };
+        const foraDe = (fv0: number) => Math.min(BORDA_LONGE, Math.max(0, -fv0));
         const C2: number[] = [];                                // as mesmas cores com a paleta PS2 (só se coresGradePS2 vier)
         const SUP: number[] = [];                               // pesos de superfície [rocha, neve, areia, terra] por vértice de P (só se supGrade vier)
         const nBase = n * n;
@@ -539,6 +552,7 @@ export class Estrada {
                     for (let q = 0; q < xs.length; ++q) {
                         P.push(xs[q], yEm(xs[q], zs[q]), zs[q]);
                         S.push(asfalto ? 1 : 0);
+                        B.push(asfalto ? lateral(xs[q] + x0, zs[q] + z0) : foraDe(f(xs[q] + x0, zs[q] + z0)));
                         if (asfalto) {
                             C.push(COR_ASFALTO[0], COR_ASFALTO[1], COR_ASFALTO[2]);
                             if (coresGradePS2) C2.push(COR_ASFALTO[0], COR_ASFALTO[1], COR_ASFALTO[2]);
@@ -657,6 +671,9 @@ export class Estrada {
         // marcador de superfície: a grade base é toda terreno (0); os pedaços novos têm vértices próprios, então não há mistura na borda
         const superficie = new Float32Array(positions.length / 3);
         superficie.set(S, nBase);
-        return { positions, colors, indices, superficie, colorsPS2, sup };
+        const borda = new Float32Array(positions.length / 3);
+        for (let j = 0; j < n; ++j) for (let i = 0; i < n; ++i) borda[j * n + i] = foraDe(fVert(i, j));
+        borda.set(B, nBase);
+        return { positions, colors, indices, superficie, borda, colorsPS2, sup };
     }
 }
