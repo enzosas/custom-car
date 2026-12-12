@@ -5,7 +5,7 @@ import { corSol, corCeu, corAmbiente } from './cor';
 import {
     vertexPrincipal, fragmentPrincipal, vertexProfundidade, fragmentProfundidade,
     vertexParticula, fragmentParticula, vertexCeu, fragmentCeu, vertexArvorePS2, fragmentArvorePS2,
-    vertexProfundidadeArvore, fragmentProfundidadeArvore, glslSombra, vertexMoita, fragmentMoita,
+    vertexProfundidadeArvore, fragmentProfundidadeArvore, glslSombra, vertexMoita, fragmentMoita, vertexFolha, fragmentFolha,
 } from './shaders';
 import type { Atmosfera } from './Atmosfera';
 import { TILE_CHAO } from './texturasPS2';
@@ -291,6 +291,35 @@ export function criarMaterialProfundidadeArvore(u: UniformsCompartilhados): THRE
         uniforms: {
             uLightSpaceRel: u.uLightSpaceRel, uOrigemSombra: u.uOrigemSombra, uLightDir: u.uLightDir,
             uTexArvore: { value: null as THREE.Texture | null },
+        },
+    });
+}
+
+/** folhas com foto que o carro levanta no outono (estilo retro); as texturas entram quando as fotos carregam */
+export function criarMaterialFolha(u: UniformsCompartilhados): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+        vertexShader: vertexFolha,
+        fragmentShader: fragmentFolha,
+        side: THREE.DoubleSide,
+        uniforms: {
+            ...u,
+            uTexFolha0: { value: null as THREE.Texture | null },
+            uTexFolha1: { value: null as THREE.Texture | null },
+            uTexFolha2: { value: null as THREE.Texture | null },
+            uTexFolha3: { value: null as THREE.Texture | null },
+            uMediaFolha0: { value: new THREE.Vector3(0.6, 0.35, 0.15) },
+            uMediaFolha1: { value: new THREE.Vector3(0.6, 0.35, 0.15) },
+            uMediaFolha2: { value: new THREE.Vector3(0.4, 0.55, 0.2) },
+            uMediaFolha3: { value: new THREE.Vector3(0.4, 0.55, 0.2) },
+            uCorFotoFolha: { value: 0.25 },
+            uCorFotoGrama: { value: 0.2 },
+            uTexGrama: { value: null as THREE.Texture | null },   // trocado pelo do terreno (ver Jogo)
+            uContrasteGrama: { value: 1 },
+            // trocados pelos objetos do material do terreno (a mesma foto de terra), ver Jogo
+            uTexTerra: { value: null as THREE.Texture | null },
+            uCorMediaTerra: { value: new THREE.Vector3(0.4, 0.3, 0.2) },
+            uFotoTerra: { value: 0 },
+            uInfluenciaTerra: { value: 0.15 },
         },
     });
 }

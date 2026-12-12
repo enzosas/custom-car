@@ -142,6 +142,24 @@ export const GAME_CONFIG = {
             offsetprofundidadegrama: 0.0,
             particulas: true,        // false = desliga todas as partículas do carro (fumaça, grama, areia, neve, folhas, poeira)
         },
+        /** folhas com foto que o carro levanta no outono (só no estilo retro; o low poly usa as folhas de triângulo) */
+        folhas: {
+            quantidade: 30,          // folhas por segundo por roda, na velocidade máxima e em terreno todo de outono
+            velocidadeMinima: 15,    // km/h: abaixo disso nenhuma folha sai
+            tamanho: 0.3,            // m: largura média de uma folha
+            corFoto: 0.25,           // 0 = cor do chão (a foto da folha só dá o claro e escuro), 1 = cor da foto
+        },
+        /** filetes de grama que o carro arranca da grama (só no estilo retro) */
+        gramaLevantada: {
+            quantidade: 25,          // filetes por segundo por roda, na velocidade máxima e em grama
+            velocidadeMinima: 30,    // km/h
+            tamanho: 0.2,            // m: largura da imagem de um filete (o filete tem 1,5 vez isso de comprimento)
+            corFoto: 0.2,            // 0 = cor da grama do chão, 1 = cor da foto
+        },
+        /** marcas de pneu no estilo retro */
+        marcasRetro: {
+            naPedra: true,           // no retro as marcas só ficam no asfalto; true = também na rocha (mais fracas)
+        },
     },
     arvore: {
         arvores: {
@@ -185,18 +203,18 @@ export const GAME_CONFIG = {
             distanciaEstrada: 4.0,   // m: distância mínima da borda do asfalto
             alcance: 300,            // m: até onde as moitas são desenhadas
             corFoto: 0.3,            // 0 = moita no tom exato da grama (a foto só dá o claro e escuro); 1 = leva a cor da foto
-            brilho: 0.72,            // 1 = o mesmo brilho do chão; menos = um pouco mais escura que a grama, para destacar
+            brilho: 0.85,            // 1 = o mesmo brilho do chão; menos = um pouco mais escura que a grama, para destacar
             cartoes: 2,              // cartões cruzados por moita: 2 = cruz, 3 = estrela (um pouco mais cheia vista de lado, 50% mais pixels)
             porGrupo: 4,             // grupos de 1 até este número de moitas
         },
         /** grama em camadas (estilo retro): o chão perto da câmera desenhado várias vezes, formando um gramado com volume */
         camadas: {
-            camadas: 28,             // quantas cópias do chão (0 = desligada); mais = fios mais lisos, mais pixels para desenhar
-            altura: 1.35,            // m: altura máxima dos fios
+            camadas: 32,             // quantas cópias do chão (0 = desligada); mais = fios mais lisos, mais pixels para desenhar
+            altura: 1.0,             // m: altura máxima dos fios
             espessuraFio: 0.09,      // m: largura de cada fio (no retro, 360 linhas, fios muito finos viram chuvisco)
             densidade: 0.75,         // fração dos fios que crescem inteiros (o resto fica curto)
-            alcance: 150,            // m: até onde a grama tem volume; depois abaixa até virar só o chão
-            brilho: 1.35,            // 1 = a cor do chão; a base dos fios fica mais escura e a ponta um pouco mais clara
+            alcance: 250,            // m: até onde a grama tem volume; depois abaixa até virar só o chão
+            brilho: 1.6,             // 1 = a cor do chão; a base dos fios fica mais escura e a ponta um pouco mais clara
             vento: 0,                // m: quanto a ponta dos fios balança
             camadasLonge: 8,         // camadas desenhadas no fim do alcance (perto da câmera, todas)
             distanciaCheia: 30,      // m: até aqui todas as camadas; depois diminuem até `camadasLonge`
@@ -205,6 +223,7 @@ export const GAME_CONFIG = {
             alturaAparada: 0.15,     // fração da altura na beira da pista
             inclinacaoMax: 40,       // graus: acima disso a grama encurta (curta a partir de 15° a mais)
             falhas: 0.12,            // fração do chão com manchas de terra sem grama
+            bordaFalhas: 0.5,        // 0..1: 0 = borda das manchas de terra marcada, 1 = a grama vai rareando bem aos poucos
             tamanhoFalhas: 6,        // m: tamanho típico de uma mancha de terra
             rastro: 8,               // s: quanto a grama amassada pelo carro leva para levantar (0 = sem rastro)
         },

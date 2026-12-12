@@ -501,11 +501,23 @@ uniform vec2  uCosEncosta;         // cos do ângulo onde a grama começa a encu
 uniform float uAlturaEncosta;
 uniform float uCorteFalhas;        // ruído acima disso = terra sem grama
 uniform float uTamFalhas;
+uniform float uBordaFalhas;        // largura da borda das manchas (em unidades do ruído)
 uniform sampler2D uTexRastro;      // grama deitada pelo carro (toroidal, em volta do carro)
 uniform vec2  uOrigemRastro;
 uniform float uTamRastro;
 uniform vec2  uCarroRel;
 uniform float uRastroOn;
+uniform sampler2D uTexTerra;       // foto terra_grama.jpg, nas manchas sem grama
+uniform vec3  uCorMediaTerra;
+uniform float uFotoTerra;          // 1 = foto carregada
+uniform float uInfluenciaTerra;    // 0 = cor da foto, 1 = cor do terreno
+uniform vec2  uTileSup;
+uniform vec4  uOffSup;
+uniform sampler2D uTexGrama;       // a mesma textura de grama do chão (os mesmos uniforms do terreno)
+uniform vec4  uTexTile;
+uniform vec4  uTexOffG;
+uniform float uContrasteGrama;
+uniform float uCorDetalheGrama;
 uniform float uEspessuraFio;
 uniform float uDensidadeFios;
 uniform float uAlcanceCamadas;
@@ -541,7 +553,10 @@ void main() {
 
     // terra sem grama: manchas de ruído no mundo; a borda encurta a grama aos poucos
     float nf = 0.65 * ruidoValor(vMundo / uTamFalhas) + 0.35 * ruidoValor(vMundo / uTamFalhas * 2.3 + 17.0);
-    float falha = smoothstep(uCorteFalhas - 0.025, uCorteFalhas + 0.025, nf);
+    nf += (ruidoValor(vMundo / 0.6 + 41.0) - 0.5) * uBordaFalhas * 0.8;     // borda recortada em pedaços de ~60 cm
+    // a grama rareia e encurta antes; a terra aparece aos poucos, em pontinhos, até cobrir o meio da mancha
+    float falha = smoothstep(uCorteFalhas - uBordaFalhas, uCorteFalhas, nf);
+    float cobreTerra = smoothstep(uCorteFalhas - 0.6 * uBordaFalhas, uCorteFalhas + 0.2 * uBordaFalhas, nf);
 
     // mapa em volta da câmera: mata (grama baixa e rala) e beira da pista (aparada)
     vec2 mapa = texture2D(uTexMapaGrama, uOrigemMapa + vRel.xz / uTamMapa).rg;
@@ -561,12 +576,13 @@ void main() {
     h *= mix(1.0, uAlturaMata, mata);                               // dentro da mata: grama baixa
     h *= mix(uAlturaAparada, 1.0, mapa.g);                          // beira da pista: aparada
     h *= mix(uAlturaEncosta, 1.0, smoothstep(uCosEncosta.y, uCosEncosta.x, normal.y));   // encosta íngreme: curta
-    h *= 1.0 - falha;
+    h *= 1.0 - 0.5 * falha;
+    if (hash12(s + 53.1) < falha) h = 0.0;
     h *= 1.0 - 0.85 * deitada;
     h *= alcance;
 
     // a camada de baixo vira terra batida dentro das falhas (some aos poucos no fim do alcance)
-    bool terra = camadaDeBaixo && falha > 0.5 && hash12(gl_FragCoord.yx + 3.7) < alcance;
+    bool terra = camadaDeBaixo && ruidoValor(vMundo / 0.35 + 9.0) < cobreTerra && hash12(gl_FragCoord.yx + 3.7) < alcance;
     if (!terra && vCamada > h) discard;
     // o fio afina para cima; o centro da célula também varia, para não ficar uma grade
     vec2 centro = vec2(hash12(s + 5.1), hash12(s + 9.3)) - 0.5;
@@ -574,11 +590,24 @@ void main() {
     if (!terra && length(f - centro * 0.4) > raio) discard;
 
     // base à sombra das folhas, ponta ao sol; conforme a grama abaixa com a distância, volta à cor do chão (sem divisa)
-    vec3 albedo = vCor * mix(1.0, mix(0.5, 1.1, vCamada), alcance) * uBrilhoCamadas;
+    // cada fio pega a cor da textura de grama do chão no pé dele (a mesma conta do terreno), então segue as manchas
+    vec2 pe = vRel.xz - (f - centro * 0.4) * uEspessuraFio;
+    vec3 detGrama = texture2D(uTexGrama, pe / uTexTile.x + uTexOffG.xy).rgb * texture2D(uTexGrama, pe / uTexTile.y + uTexOffG.zw).rgb * 4.0;
+    detGrama = mix(vec3(dot(detGrama, vec3(0.299, 0.587, 0.114))), detGrama, uCorDetalheGrama);
+    detGrama = mix(vec3(1.0), detGrama, uContrasteGrama);
+    vec3 albedo = vCor * detGrama * mix(1.0, mix(0.5, 1.1, vCamada), alcance) * uBrilhoCamadas;
     albedo *= 1.0 + 0.3 * deitada;                                  // deitada mostra o lado claro das folhas
     if (terra) {
         float lum = dot(vCor, vec3(0.299, 0.587, 0.114));
         albedo = lum * vec3(1.05, 0.9, 0.72) * (0.8 + 0.25 * hash12(floor(vMundo * 4.0)));
+        if (uFotoTerra > 0.5) {
+            // a foto no mesmo tamanho da terra do terreno (posição do mundo pela fração calculada na CPU)
+            vec3 foto = texture2D(uTexTerra, vRel.xz / uTileSup.x + uOffSup.xy).rgb;
+            float lumMedia = max(dot(uCorMediaTerra, vec3(0.299, 0.587, 0.114)), 0.01);
+            float grosso = dot(texture2D(uTexTerra, vRel.xz / uTileSup.y + uOffSup.zw).rgb, vec3(0.299, 0.587, 0.114)) / lumMedia;
+            foto *= mix(1.0, clamp(grosso, 0.5, 1.6), 0.45);
+            albedo = foto * mix(vec3(1.0), vCor / max(uCorMediaTerra, vec3(0.02)), uInfluenciaTerra);
+        }
     }
 
     vec3 lDir = normalize(uLightDir);
@@ -691,6 +720,87 @@ void main() {
     result = mix(result, corHorizonte(normalize(vFragPos - cameraPosition)), clamp(fogFactor * uNeblina, 0.0, 1.0));
 
     gl_FragColor = vec4(result, vCor.a);
+}
+`;
+
+// Folhas com foto (estilo retro) que o carro levanta no outono: quadrados com uma das fotos de folha (fundo
+// transparente, cor pré-multiplicada pelo alfa). A cor vem do chão: um ponto sorteado da foto de terra do terreno
+// (a mesma que aparece no outono), com o claro e escuro da foto da folha por cima.
+export const vertexFolha = /* glsl */ `
+attribute vec4 aCor;
+attribute vec4 aFolha;
+varying vec4 vCor;
+varying vec4 vFolha;
+varying vec3 vFragPos;
+
+void main() {
+    vCor = aCor;
+    vFolha = aFolha;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vFragPos = worldPos.xyz;
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+}
+`;
+
+export const fragmentFolha = /* glsl */ `
+${glslHorizonte}
+${glslHashArvore}
+varying vec4 vCor;
+varying vec4 vFolha;
+varying vec3 vFragPos;
+uniform sampler2D uTexFolha0;     // 0 e 1: folhas do outono; 2 e 3: tufos de grama
+uniform sampler2D uTexFolha1;
+uniform sampler2D uTexFolha2;
+uniform sampler2D uTexFolha3;
+uniform vec3 uMediaFolha0;
+uniform vec3 uMediaFolha1;
+uniform vec3 uMediaFolha2;
+uniform vec3 uMediaFolha3;
+uniform float uCorFotoFolha;     // 0 = cor do chão, 1 = cor da foto da folha
+uniform float uCorFotoGrama;     // o mesmo para os tufos de grama
+uniform sampler2D uTexGrama;     // textura de grama do chão (a cor dos tufos sai dela, como no terreno)
+uniform float uContrasteGrama;
+uniform sampler2D uTexTerra;
+uniform vec3 uCorMediaTerra;
+uniform float uFotoTerra;
+uniform float uInfluenciaTerra;
+uniform vec3 uLightColor;
+uniform vec3 uAmbientColor;
+uniform float uAmbient;
+uniform float uDiffuse;
+uniform float uNeblina;
+
+void main() {
+    float vi = vFolha.z;
+    bool grama = vi > 1.5;
+    vec4 t; vec3 media;
+    if (vi < 0.5) { t = texture2D(uTexFolha0, vFolha.xy); media = uMediaFolha0; }
+    else if (vi < 1.5) { t = texture2D(uTexFolha1, vFolha.xy); media = uMediaFolha1; }
+    else if (vi < 2.5) { t = texture2D(uTexFolha2, vFolha.xy); media = uMediaFolha2; }
+    else { t = texture2D(uTexFolha3, vFolha.xy); media = uMediaFolha3; }
+    if (t.a < 0.5) discard;
+    if (hash12(gl_FragCoord.xy) > vCor.a) discard;          // some aos poucos no fim da vida (pontilhado)
+    t.rgb /= max(t.a, 0.004);
+    float det = clamp(dot(t.rgb, vec3(0.299, 0.587, 0.114)) / max(dot(media, vec3(0.299, 0.587, 0.114)), 0.02), 0.35, 1.7);
+
+    // cor do chão: um pedaço da foto de terra (média de uns 8x8 pixels), tingido pela cor do bioma como no terreno
+    vec3 chao = vCor.rgb;
+    if (grama) {
+        // grama: a cor do bioma com a textura de grama do chão num ponto sorteado (média de uns 4x4 pixels)
+        vec2 uvG = vec2(fract(vFolha.w * 5.37), fract(vFolha.w * 11.3 + 0.61));
+        chao = vCor.rgb * mix(vec3(1.0), textureLod(uTexGrama, uvG, 2.0).rgb * 2.0, uContrasteGrama);
+    } else if (uFotoTerra > 0.5) {
+        vec2 uvT = vec2(fract(vFolha.w * 7.13), fract(vFolha.w * 13.71 + 0.37));
+        vec3 f = textureLod(uTexTerra, uvT, 3.0).rgb;
+        chao = f * mix(vec3(1.0), vCor.rgb / max(uCorMediaTerra, vec3(0.02)), uInfluenciaTerra);
+    }
+    vec3 albedo = mix(chao * det, t.rgb, grama ? uCorFotoGrama : uCorFotoFolha);
+
+    vec3 result = albedo * (uAmbient * uAmbientColor + uDiffuse * uLightColor * 0.8);
+    float distCam = length(cameraPosition - vFragPos);
+    float fogFactor = clamp((distCam - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
+    result = mix(result, corHorizonte(normalize(vFragPos - cameraPosition)), clamp(fogFactor * uNeblina, 0.0, 1.0));
+    gl_FragColor = vec4(result, 1.0);
 }
 `;
 

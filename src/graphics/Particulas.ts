@@ -4,7 +4,10 @@
 import { type V3, mix } from './Mat4';
 import { randGlobal } from '@/core/Random';
 
-export enum TipoParticula { P_FUMACA, P_GRAMA, P_NUVEM, P_FOLHA }
+export enum TipoParticula { P_FUMACA, P_GRAMA, P_NUVEM, P_FOLHA, P_FOLHA_FOTO }
+
+/** folhas com foto (estilo retro): desenhadas à parte, em quadrados com textura (ver gerarGeometriaFolhas) */
+const ehFoto = (t: TipoParticula) => t === TipoParticula.P_FOLHA_FOTO;
 
 /** nuvens levantadas pelo carro: a areia do deserto, a neve e a poeira cinza da rocha */
 export enum TipoNuvem { AREIA, NEVE, POEIRA }
@@ -47,6 +50,8 @@ interface Particula {
     arrasto: number;
     /** vai e vem lateral (folhas): amplitude em unidades/s, fase e frequência */
     balanco: number; fase: number; freqBalanco: number;
+    /** folha com foto: qual foto (0, 1, ...) e um número sorteado (o shader tira dele a cor do chão) */
+    variante: number; semente: number;
 }
 
 /** as partículas de 4 vértices (fumaça e nuvens); as outras são triângulos */
@@ -59,9 +64,9 @@ export class SistemaParticulas {
     private r(min: number, max: number) { return this.rnd.randFloat(min, max); }
 
     private nova(p: Pick<Particula, 'pos' | 'vel' | 'tempoVidaMax' | 'escalaInicial' | 'escalaFinal' | 'cor' | 'alphaInicial' | 'tipo' | 'anguloZ' | 'velAngular'>
-        & Partial<Pick<Particula, 'gravidade' | 'quedaMax' | 'arrasto' | 'balanco' | 'fase' | 'freqBalanco'>>) {
+        & Partial<Pick<Particula, 'gravidade' | 'quedaMax' | 'arrasto' | 'balanco' | 'fase' | 'freqBalanco' | 'variante' | 'semente'>>) {
         this.particulas.push({
-            gravidade: 0, quedaMax: 0, arrasto: 0, balanco: 0, fase: 0, freqBalanco: 0,
+            gravidade: 0, quedaMax: 0, arrasto: 0, balanco: 0, fase: 0, freqBalanco: 0, variante: 0, semente: 0,
             ...p, tempoVida: p.tempoVidaMax,
         });
     }
@@ -172,6 +177,54 @@ export class SistemaParticulas {
         }
     }
 
+    /**
+     * Folhas com foto (estilo retro): como emitirFolha, mas desenhadas com uma das fotos de folha e mais soltas no ar.
+     * `nFotos` = quantas fotos existem; `tamanho` = largura da folha (m).
+     */
+    emitirFolhaFoto(origem: V3, velRoda: V3, quantidade: number, corTerreno: V3, nFotos: number, tamanho: number) {
+        for (let i = 0; i < quantidade; ++i) {
+            const pos = { x: origem.x + this.r(-0.25, 0.25), y: origem.y + this.r(0, 0.15), z: origem.z + this.r(-0.25, 0.25) };
+            const o = this.opostoVel(velRoda);
+            const k = this.r(0, 0.5);
+            const vel = { x: o.x * k + this.r(-1.8, 1.8), y: o.y * k + this.r(1.8, 4.5), z: o.z * k + this.r(-1.8, 1.8) };
+            const escala = tamanho * this.r(0.7, 1.3) * 0.5;
+            const lum = this.r(0.85, 1.12);
+            this.nova({
+                pos, vel, tempoVidaMax: this.r(2.0, 3.4), escalaInicial: escala, escalaFinal: escala,
+                cor: { x: corTerreno.x * lum, y: corTerreno.y * lum, z: corTerreno.z * lum },
+                alphaInicial: 1,
+                tipo: TipoParticula.P_FOLHA_FOTO, anguloZ: this.r(0, 6.28), velAngular: this.r(-6, 6),
+                gravidade: 2.0, quedaMax: 0.9, arrasto: 1.3,
+                balanco: this.r(0.6, 1.6), fase: this.r(0, 6.28), freqBalanco: this.r(2.5, 5.5),
+                variante: Math.floor(this.r(0, Math.max(1, nFotos) - 1e-3)), semente: this.r(0, 1),
+            });
+        }
+    }
+
+    /**
+     * Tufos de grama com foto (estilo retro): sobem mais rápido e caem mais rápido que as folhas, girando.
+     * `primeira` = índice da primeira foto de grama; `nFotos` = quantas.
+     */
+    emitirGramaFoto(origem: V3, velRoda: V3, quantidade: number, corTerreno: V3, primeira: number, nFotos: number, tamanho: number) {
+        for (let i = 0; i < quantidade; ++i) {
+            const pos = { x: origem.x + this.r(-0.15, 0.15), y: origem.y + this.r(0, 0.1), z: origem.z + this.r(-0.15, 0.15) };
+            const o = this.opostoVel(velRoda);
+            const k = this.r(0, 0.4);
+            const vel = { x: o.x * k + this.r(-2.2, 2.2), y: o.y * k + this.r(3.5, 7.0), z: o.z * k + this.r(-2.2, 2.2) };
+            const escala = tamanho * this.r(0.7, 1.3) * 0.5;
+            const lum = this.r(0.88, 1.1);
+            this.nova({
+                pos, vel, tempoVidaMax: this.r(1.1, 1.8), escalaInicial: escala, escalaFinal: escala,
+                cor: { x: corTerreno.x * lum, y: corTerreno.y * lum, z: corTerreno.z * lum },
+                alphaInicial: 1,
+                tipo: TipoParticula.P_FOLHA_FOTO, anguloZ: this.r(0, 6.28), velAngular: this.r(-14, 14),
+                gravidade: 9.0, quedaMax: 0, arrasto: 0.8,
+                balanco: 0, fase: this.r(0, 6.28), freqBalanco: this.r(4, 8),
+                variante: primeira + Math.floor(this.r(0, Math.max(1, nFotos) - 1e-3)), semente: this.r(0, 1),
+            });
+        }
+    }
+
     /** remove todas as partículas (usado quando o interruptor de partículas é desligado) */
     limpar() { this.particulas.length = 0; }
 
@@ -200,7 +253,7 @@ export class SistemaParticulas {
      */
     gerarGeometria(camRight: V3, camUp: V3, saida: { pos: Float32Array; cor: Float32Array }): number {
         let total = 0;
-        for (const p of this.particulas) total += ehQuad(p.tipo) ? 6 : 3;
+        for (const p of this.particulas) if (!ehFoto(p.tipo)) total += ehQuad(p.tipo) ? 6 : 3;
         if (saida.pos.length < total * 3) {
             const cap = Math.max(total, saida.pos.length / 3 * 2, 2048);
             saida.pos = new Float32Array(cap * 3);
@@ -215,6 +268,7 @@ export class SistemaParticulas {
         };
 
         for (const p of this.particulas) {
+            if (ehFoto(p.tipo)) continue;
             const prog = 1 - (p.tempoVida / p.tempoVidaMax);
             const escala = mix(p.escalaInicial, p.escalaFinal, prog);
             const alpha = mix(p.alphaInicial, 0, prog);
@@ -238,6 +292,46 @@ export class SistemaParticulas {
                 put(px - rrx - urx, py - rry - ury, pz - rrz - urz, c.x, c.y, c.z, alpha); // base esq
                 put(px + rrx - urx, py + rry - ury, pz + rrz - urz, c.x, c.y, c.z, alpha); // base dir
             }
+        }
+        return v;
+    }
+
+    /**
+     * Quadrados das folhas com foto. Por vértice: posição (3), cor do chão + opacidade (4) e folha (4: u, v, qual foto,
+     * semente). `aspecto[i]` = altura/largura da foto i. A folha gira e "vira" no ar (a largura encolhe e volta).
+     */
+    gerarGeometriaFolhas(camRight: V3, camUp: V3, aspecto: number[], saida: { pos: Float32Array; cor: Float32Array; folha: Float32Array }): number {
+        let total = 0;
+        for (const p of this.particulas) if (ehFoto(p.tipo)) total += 6;
+        if (saida.pos.length < total * 3) {
+            const cap = Math.max(total, saida.pos.length / 3 * 2, 1536);
+            saida.pos = new Float32Array(cap * 3);
+            saida.cor = new Float32Array(cap * 4);
+            saida.folha = new Float32Array(cap * 4);
+        }
+        const { pos, cor, folha } = saida;
+        let v = 0;
+        for (const p of this.particulas) {
+            if (!ehFoto(p.tipo)) continue;
+            const prog = 1 - (p.tempoVida / p.tempoVidaMax);
+            const alpha = prog < 0.75 ? 1 : 1 - (prog - 0.75) / 0.25;
+            const e = p.escalaInicial;
+            // a fase só anda nas folhas (balanço); a grama, sem balanço, vira com o tempo de vida
+            const giro = p.balanco > 0 ? p.fase * 0.7 : p.fase + (p.tempoVidaMax - p.tempoVida) * p.freqBalanco;
+            const virada = Math.max(0.2, Math.abs(Math.cos(giro + p.semente * 6.28)));
+            const ex = e * virada, ey = e * (aspecto[p.variante] ?? 0.7);
+            const cosA = Math.cos(p.anguloZ), sinA = Math.sin(p.anguloZ);
+            const rx = (camRight.x * cosA - camUp.x * sinA) * ex, ry = (camRight.y * cosA - camUp.y * sinA) * ex, rz = (camRight.z * cosA - camUp.z * sinA) * ex;
+            const ux = (camRight.x * sinA + camUp.x * cosA) * ey, uy = (camRight.y * sinA + camUp.y * cosA) * ey, uz = (camRight.z * sinA + camUp.z * cosA) * ey;
+            const { x: px, y: py, z: pz } = p.pos;
+            const c = p.cor;
+            const canto = (sx: number, sy: number) => {
+                pos[v * 3] = px + rx * sx + ux * sy; pos[v * 3 + 1] = py + ry * sx + uy * sy; pos[v * 3 + 2] = pz + rz * sx + uz * sy;
+                cor[v * 4] = c.x; cor[v * 4 + 1] = c.y; cor[v * 4 + 2] = c.z; cor[v * 4 + 3] = alpha;
+                folha[v * 4] = (sx + 1) * 0.5; folha[v * 4 + 1] = (sy + 1) * 0.5; folha[v * 4 + 2] = p.variante; folha[v * 4 + 3] = p.semente;
+                v++;
+            };
+            canto(-1, -1); canto(1, -1); canto(1, 1); canto(-1, -1); canto(1, 1); canto(-1, 1);
         }
         return v;
     }

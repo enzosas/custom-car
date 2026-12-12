@@ -442,9 +442,9 @@ export async function carregarTexturaSuperficies(): Promise<{ textura: THREE.Dat
  * A foto terra.jpg COMO ELA É (com a cor): é ela que aparece na terra de outono, em vez de servir de máscara de claro e escuro.
  * Devolve também a cor média (0..1), que o shader usa para tingir de leve com o bioma e para a distância. null se não existir.
  */
-export async function carregarTexturaTerra(): Promise<{ textura: THREE.DataTexture; media: [number, number, number] } | null> {
+export async function carregarTexturaTerra(nome = 'terra.jpg'): Promise<{ textura: THREE.DataTexture; media: [number, number, number] } | null> {
     const minha = geracao;
-    const px = await lerPixelsDeImagem('terra.jpg', TAM_EXTERNA);
+    const px = await lerPixelsDeImagem(nome, TAM_EXTERNA);
     if (!px || minha !== geracao) return null;
     const soma = [0, 0, 0], n = px.length / 4;
     for (let i = 0; i < n; ++i) for (let c = 0; c < 3; ++c) soma[c] += px[i * 4 + c];

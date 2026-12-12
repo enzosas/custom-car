@@ -145,6 +145,10 @@ export class Jogo {
         this.renderizador = new Renderer(canvas, this.uniforms);
         this.world = new WorldBuilder(this.matMarcacao, this.matTerreno, this.matArvore, this.matArvoreCruz, this.matArvoreFace, this.matGrama, this.matMoita, this.matGramaAlta, this.config);
         this.ceu = new Ceu(this.renderizador.scene, this.uniforms);
+        // as manchas de terra da grama em camadas usam o mesmo tamanho de foto e a mesma posição da terra do chão
+        const ut = this.matTerreno.uniforms, ug = this.gramaCamadas.material.uniforms;
+        // e os fios pegam a cor da mesma textura de grama do chão
+        for (const k of ['uInfluenciaTerra', 'uTileSup', 'uOffSup', 'uTexGrama', 'uTexTile', 'uTexOffG', 'uContrasteGrama', 'uCorDetalheGrama']) ug[k] = ut[k];
         Entrada.iniciar(canvas);
     }
 
@@ -187,6 +191,7 @@ export class Jogo {
         this.renderizador.camera.layers.enable(CAMADA_ARVORE_PS2);   // cartões de árvore do estilo PS2 (ver ShadowMap)
         this.aplicarEstiloVisual();
         // public/texturas/ (grama.jpg, arvore1.png...), se existirem; a sombra dos cartões passa a recortar com o atlas novo
+        void this.gramaCamadas.carregarFoto();
         void this.world.carregarTexturasExternas().then(() => {
             this.renderizador.sombra.materialProfundidadeArvore.uniforms.uTexArvore.value = this.matArvoreFace.uniforms.uTexArvore.value;
         });
@@ -199,6 +204,9 @@ export class Jogo {
             (x, z) => this.world.estrada.estaNoAsfalto(x, z),
             (x, z, saida) => this.world.terreno.superficieEm(x, z, saida), this.config,
         );
+        // as folhas com foto tiram a cor da mesma foto de terra do chão de outono
+        const ut2 = this.matTerreno.uniforms, uf = this.efeitos.matFolha.uniforms;
+        for (const k of ['uTexTerra', 'uCorMediaTerra', 'uFotoTerra', 'uInfluenciaTerra', 'uTexGrama', 'uContrasteGrama']) uf[k] = ut2[k];
 
         this.reposicionarCarro();   // monta os chunks (terreno + vegetação) em volta da largada
         this.emitirStats();

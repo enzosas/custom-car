@@ -181,6 +181,26 @@ export const ABAS: AbaDef[] = [
         ],
       },
       {
+        titulo: 'folhas do outono', caminho: ['terreno', 'folhas'], somenteRetro: true, campos: [
+          { nome: 'quantidade', apresentacao: 'quantidade (por roda)', unidade: 'por s', tipo: 'float', min: 0 },
+          { nome: 'velocidadeMinima', apresentacao: 'velocidade minima', unidade: 'km/h', tipo: 'float', min: 0 },
+          { nome: 'tamanho', apresentacao: 'tamanho', unidade: 'm', tipo: 'float', min: 0.02 },
+          { nome: 'corFoto', apresentacao: 'cor da foto (0% = cor do chao)', percentual: true, tipo: 'float', min: 0, max: 1 },
+        ]
+      },
+      {
+        titulo: 'grama levantada', caminho: ['terreno', 'gramaLevantada'], somenteRetro: true, campos: [
+          { nome: 'quantidade', apresentacao: 'quantidade (por roda)', unidade: 'por s', tipo: 'float', min: 0 },
+          { nome: 'velocidadeMinima', apresentacao: 'velocidade minima', unidade: 'km/h', tipo: 'float', min: 0 },
+          { nome: 'tamanho', apresentacao: 'tamanho', unidade: 'm', tipo: 'float', min: 0.02 },
+          { nome: 'corFoto', apresentacao: 'cor da foto (0% = cor da grama)', percentual: true, tipo: 'float', min: 0, max: 1 },
+        ]
+      },
+      {
+        titulo: 'marcas de pneu', caminho: ['terreno', 'marcasRetro'], somenteRetro: true, campos: [],
+        interruptores: [{ nome: 'naPedra', rotulo: 'marcas tambem na pedra' }],
+      },
+      {
         titulo: 'superficie', caminho: ['terreno', 'superficie'], campos: [
           { nome: 'offsetprofundidadegrama', apresentacao: 'afundamento da grama', tipo: 'float' },
         ],
@@ -247,14 +267,14 @@ export const ABAS: AbaDef[] = [
       },
       {
         titulo: 'grama em camadas', caminho: ['grama', 'camadas'], somenteRetro: true, campos: [
-          { nome: 'camadas', apresentacao: 'camadas (0 = desligada)', tipo: 'uint', min: 0, max: 32 },
+          { nome: 'camadas', apresentacao: 'camadas (0 = desligada)', tipo: 'uint', min: 0 },
           { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float', min: 0 },
           { nome: 'espessuraFio', apresentacao: 'espessura do fio', unidade: 'm', tipo: 'float', min: 0.005 },
           { nome: 'densidade', apresentacao: 'densidade', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 2 },
           { nome: 'brilho', apresentacao: 'brilho em relacao ao chao', percentual: true, tipo: 'float', min: 0, max: 2 },
           { nome: 'vento', apresentacao: 'vento', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'camadasLonge', apresentacao: 'camadas no fim do alcance', tipo: 'uint', min: 1, max: 32 },
+          { nome: 'camadasLonge', apresentacao: 'camadas no fim do alcance', tipo: 'uint', min: 1 },
           { nome: 'distanciaCheia', apresentacao: 'todas as camadas ate', unidade: 'm', tipo: 'float', min: 0 },
           { nome: 'alturaMata', apresentacao: 'altura dentro da mata', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'larguraAparada', apresentacao: 'grama aparada na beira da pista', unidade: 'm', tipo: 'float', min: 0 },
@@ -262,6 +282,7 @@ export const ABAS: AbaDef[] = [
           { nome: 'inclinacaoMax', apresentacao: 'encurta em encostas acima de', unidade: 'graus', tipo: 'float', min: 0, max: 89 },
           { nome: 'falhas', apresentacao: 'manchas de terra', percentual: true, tipo: 'float', min: 0, max: 0.95 },
           { nome: 'tamanhoFalhas', apresentacao: 'tamanho das manchas de terra', unidade: 'm', tipo: 'float', min: 0.5 },
+          { nome: 'bordaFalhas', apresentacao: 'suavidade da borda das manchas', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'rastro', apresentacao: 'grama amassada levanta em (0 = sem rastro)', unidade: 's', tipo: 'float', min: 0 },
         ]
       },

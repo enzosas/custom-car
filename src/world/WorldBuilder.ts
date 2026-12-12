@@ -194,7 +194,7 @@ export class WorldBuilder {
         // Moitas e grama alta (estilo retro)
         if (!this.cartoes) {
             this.cartoes = [
-                new CamadaCartoes('moitas', 'moita.png', this.matMoita, 2.64, 0x4d01, this.config),
+                new CamadaCartoes('moitas', 'moita.png', this.matMoita, 2.21, 0x4d01, this.config),
                 new CamadaCartoes('gramaAlta', 'grama_alta.png', this.matGramaAlta, 3.3, 0x6a17, this.config),
             ];
             for (const c of this.cartoes) c.sistema.definirSeed(this.seedPista);

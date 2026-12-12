@@ -16,10 +16,10 @@ import * as THREE from 'three';
 import { GAME_CONFIG } from '@/core/config';
 import type { UniformsCompartilhados } from '@/graphics/materialPrincipal';
 import { vertexGramaCamadas, fragmentGramaCamadas } from '@/graphics/shaders';
+import { carregarTexturaTerra } from '@/graphics/texturasPS2';
 
 /** chunks com camadas ao mesmo tempo (os mais próximos da câmera) */
 const MAX_CHUNKS = 6;
-const MAX_CAMADAS = 32;
 
 /** lado (em texels) do mapa de mata/pista e do mapa do rastro */
 const N_MAPA = 192;
@@ -85,6 +85,8 @@ export class GramaCamadas {
     private readonly meshes: THREE.InstancedMesh[] = [];
     private readonly matriz = new THREE.Matrix4();
     private camadasAtuais = -1;
+    /** quantas camadas cabem nos meshes atuais (cresce quando pedem mais; sem teto) */
+    private capacidade = 0;
     private alturaAtual = -1;
 
     // mapa de mata (R) e acostamento (G)
@@ -141,15 +143,28 @@ export class GramaCamadas {
                 uAlturaEncosta: { value: 0.2 },
                 uCorteFalhas: { value: 2 },
                 uTamFalhas: { value: 6 },
+                uBordaFalhas: { value: 0.07 },
                 uTexRastro: { value: this.texRastro },
                 uOrigemRastro: { value: new THREE.Vector2() },
                 uTamRastro: { value: this.rastro.tamanho },
                 uCarroRel: { value: new THREE.Vector2() },
                 uRastroOn: { value: 0 },
+                uTexTerra: { value: null as THREE.Texture | null },   // public/texturas/terra_grama.jpg (as manchas sem grama)
+                uCorMediaTerra: { value: new THREE.Vector3(0.4, 0.3, 0.2) },
+                uFotoTerra: { value: 0 },
             },
         });
+        this.garantirCapacidade(32);
+    }
+
+    /** recria os meshes quando pedem mais camadas do que cabem neles */
+    private garantirCapacidade(camadas: number) {
+        if (camadas <= this.capacidade) return;
+        this.capacidade = Math.max(camadas, this.capacidade * 2);
+        for (const m of this.meshes) { this.grupo.remove(m); m.dispose(); }
+        this.meshes.length = 0;
         for (let i = 0; i < MAX_CHUNKS; ++i) {
-            const m = new THREE.InstancedMesh(new THREE.BufferGeometry(), this.material, MAX_CAMADAS);
+            const m = new THREE.InstancedMesh(new THREE.BufferGeometry(), this.material, this.capacidade);
             m.frustumCulled = false;
             m.count = 0;
             m.visible = false;
@@ -158,6 +173,7 @@ export class GramaCamadas {
             this.meshes.push(m);
             this.grupo.add(m);
         }
+        this.camadasAtuais = -1;        // as matrizes das camadas precisam ser escritas de novo
     }
 
     /**
@@ -182,6 +198,17 @@ export class GramaCamadas {
             v[k] = 0.65 * ruido(x, y) + 0.35 * ruido(x * 2.3 + 17, y * 2.3 + 17);
         }
         return v.sort();
+    }
+
+    /** foto das manchas de terra (public/texturas/terra_grama.jpg); sem ela, as manchas ficam com uma cor de terra */
+    async carregarFoto() {
+        const t = await carregarTexturaTerra('terra_grama.jpg');
+        if (!t) return;
+        const u = this.material.uniforms;
+        u.uTexTerra.value = t.textura;
+        (u.uCorMediaTerra.value as THREE.Vector3).set(t.media[0], t.media[1], t.media[2]);
+        u.uFotoTerra.value = 1;
+        console.log('foto das manchas de terra carregada de texturas/terra_grama.jpg');
     }
 
     /** esconde tudo (passe de sombra, low poly) */
@@ -311,7 +338,7 @@ export class GramaCamadas {
      */
     atualizar(chunks: Iterable<THREE.Mesh>, tam: number, cam: THREE.Vector3, tempo: number, estiloPS2: boolean, fontes: FontesGrama) {
         const cfg = this.config.grama.camadas;
-        const camadas = Math.max(0, Math.min(MAX_CAMADAS, Math.round(cfg.camadas)));
+        const camadas = Math.max(0, Math.round(cfg.camadas));
         const dt = Number.isFinite(this.tempoAnterior) ? Math.min(0.25, Math.max(0, tempo - this.tempoAnterior)) : 0;
         this.tempoAnterior = tempo;
         if (!estiloPS2 || camadas === 0 || cfg.altura <= 0) { this.esconder(); return; }
@@ -341,7 +368,9 @@ export class GramaCamadas {
         const q = this.quantisFalhas;
         u.uCorteFalhas.value = falhas <= 0 ? 2 : q[Math.min(q.length - 1, Math.round((1 - falhas) * (q.length - 1)))];
         u.uTamFalhas.value = Math.max(0.5, cfg.tamanhoFalhas ?? 6);
+        u.uBordaFalhas.value = 0.01 + 0.12 * Math.max(0, Math.min(1, cfg.bordaFalhas ?? 0.5));
 
+        this.garantirCapacidade(camadas);
         this.atualizarMapa(cam, fontes, alcance);
         this.atualizarRastro(cam, fontes, dt);
 
