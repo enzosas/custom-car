@@ -15,7 +15,7 @@ import { RitmoQuadros } from './RitmoQuadros';
 import { geometriaDe } from '@/graphics/Malha';
 import { Renderer } from '@/graphics/Renderer';
 import { tirarPerfilEstilo, aplicarPerfilEstilo, mesclarAjustes } from './perfilEstilo';
-import { CAMADA_ARVORE_PS2 } from '@/graphics/ShadowMap';
+import { CAMADA_ARVORE_PS2, CAMADA_ARVORE_HIBRIDA } from '@/graphics/ShadowMap';
 import { GramaCamadas, type FontesGrama } from '@/world/GramaCamadas';
 import { Ceu } from '@/graphics/Ceu';
 import { calcularAtmosfera, criarAtmosfera, type PerfilAtmosferaPS2 } from '@/graphics/Atmosfera';
@@ -28,7 +28,7 @@ import {
     criarMaterialMarcacao,
     criarMaterialTerreno,
     criarMaterialVegetacao, criarMaterialMoita,
-    criarMaterialArvorePS2,
+    criarMaterialArvorePS2, criarMaterialArvoreHibrida,
     atualizarLuz,
 } from '@/graphics/materialPrincipal';
 
@@ -90,6 +90,7 @@ export class Jogo {
     private matArvore = criarMaterialVegetacao(this.uniforms);
     private matArvoreCruz = criarMaterialArvorePS2(this.uniforms, false);
     private matArvoreFace = criarMaterialArvorePS2(this.uniforms, true);
+    private matArvoreHibrida = criarMaterialArvoreHibrida(this.uniforms);
     private matGrama = criarMaterialVegetacao(this.uniforms);
     private matMoita = criarMaterialMoita(this.uniforms);
     private matGramaAlta = criarMaterialMoita(this.uniforms);
@@ -143,7 +144,7 @@ export class Jogo {
         opcoes.onConfigRecarregada?.();   // o painel mostra os valores do estilo inicial
         this.controle = new ControleJogador(opcoes.controlesToque ?? criarControlesToque());
         this.renderizador = new Renderer(canvas, this.uniforms);
-        this.world = new WorldBuilder(this.matMarcacao, this.matTerreno, this.matArvore, this.matArvoreCruz, this.matArvoreFace, this.matGrama, this.matMoita, this.matGramaAlta, this.config);
+        this.world = new WorldBuilder(this.matMarcacao, this.matTerreno, this.matArvore, this.matArvoreCruz, this.matArvoreFace, this.matGrama, this.matMoita, this.matGramaAlta, this.matArvoreHibrida, this.config);
         this.ceu = new Ceu(this.renderizador.scene, this.uniforms);
         // as manchas de terra da grama em camadas usam o mesmo tamanho de foto e a mesma posição da terra do chão
         const ut = this.matTerreno.uniforms, ug = this.gramaCamadas.material.uniforms;
@@ -192,7 +193,9 @@ export class Jogo {
             for (const m of this.world.florestaMeshesPS2[i]) this.renderizador.scene.add(m);   // cartões do estilo PS2
         }
 
+        if (this.world.arvoreHibrida) this.renderizador.scene.add(this.world.arvoreHibrida);   // LOD 0 do retro
         this.renderizador.camera.layers.enable(CAMADA_ARVORE_PS2);   // cartões de árvore do estilo PS2 (ver ShadowMap)
+        this.renderizador.camera.layers.enable(CAMADA_ARVORE_HIBRIDA);
         this.aplicarEstiloVisual();
         // public/texturas/ (grama.jpg, arvore1.png...), se existirem; a sombra dos cartões passa a recortar com o atlas novo
         void this.gramaCamadas.carregarFoto();
@@ -409,6 +412,7 @@ export class Jogo {
         }
 
         if (arvoreMudou) { this.world.construirFlorestaGeometrias(); this.vegetacaoPendente = true; }
+        else if (mudou(c.arvore.hibrida, a.arvore.hibrida)) this.world.construirFlorestaGeometrias();   // só a geometria da híbrida
         if (gramaMudou) {
             this.world.gramaMesh.geometry.dispose();
             this.world.gramaMesh.geometry = geometriaDe(gerarGeometriaTufo(this.config));
@@ -521,6 +525,7 @@ export class Jogo {
             this.matArvore.wireframe = this.wireframe;
             this.matArvoreCruz.wireframe = this.wireframe;
             this.matArvoreFace.wireframe = this.wireframe;
+            this.matArvoreHibrida.wireframe = this.wireframe;
             this.matGrama.wireframe = this.wireframe;
             this.efeitos.setWireframe(this.wireframe);
             this.carro.setWireframe(this.wireframe);
@@ -701,6 +706,7 @@ export class Jogo {
         this.matArvore.dispose();
         this.matArvoreCruz.dispose();
         this.matArvoreFace.dispose();
+        this.matArvoreHibrida.dispose();
         this.matGrama.dispose();
         this.matMoita.dispose();
         this.matGramaAlta.dispose();

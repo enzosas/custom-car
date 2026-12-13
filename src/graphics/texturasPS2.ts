@@ -530,3 +530,145 @@ export function liberarTexturasPS2() {
     if (cacheNuvens) { cacheNuvens.dispose(); cacheNuvens = null; }
     if (cacheSuperficies) { cacheSuperficies.dispose(); cacheSuperficies = null; }
 }
+
+// ---------- perfil das árvores do atlas (árvore híbrida do LOD 0) ----------
+/** quantas alturas do contorno da copa são medidas por árvore */
+export const PERFIL_ARVORE_N = 8;
+/** floats por árvore em perfilAtlasArvores: topo, início da copa, meia largura do tronco, centro do tronco + PERFIL_ARVORE_N larguras */
+export const PERFIL_ARVORE_STRIDE = 4 + PERFIL_ARVORE_N;
+
+/**
+ * Mede cada árvore do atlas pelo alfa, em frações da célula: até onde ela sobe (topo), onde a copa começa, a meia
+ * largura e o centro do tronco, e a meia largura da copa em PERFIL_ARVORE_N alturas entre o início da copa e o topo.
+ * A árvore híbrida (tronco sólido + cartões de folhagem) usa isso para encher a silhueta de cada foto.
+ */
+export function perfilAtlasArvores(tex: THREE.DataTexture): Float32Array {
+    const NC = ARVORE_ATLAS.celulas;
+    const out = new Float32Array(NC * PERFIL_ARVORE_STRIDE);
+    const img = tex.image as { data: Uint8Array; width: number; height: number };
+    const W = img.width, H = img.height, CW = Math.floor(W / NC), d = img.data;
+    for (let c = 0; c < NC; ++c) {
+        // extensão de cada linha (a linha 0 é a base): esquerda e direita do que é opaco
+        const esq = new Float32Array(H).fill(-1), dir = new Float32Array(H).fill(-1);
+        let topo = 0, base = -1;
+        for (let y = 0; y < H; ++y) {
+            let x0 = -1, x1 = -1;
+            for (let x = 0; x < CW; ++x) if (d[(y * W + c * CW + x) * 4 + 3] > 128) { if (x0 < 0) x0 = x; x1 = x; }
+            if (x0 >= 0) { esq[y] = x0 / CW; dir[y] = (x1 + 1) / CW; topo = y; if (base < 0) base = y; }
+        }
+        if (base < 0) { out.set([0.6, 0.15, 0.01, 0.5], c * PERFIL_ARVORE_STRIDE); continue; }
+        const vt = (topo + 1) / H, alt = topo - base + 1;
+        // tronco: as linhas entre 5% e 9% da altura (acima do alargamento do pé, abaixo da copa)
+        let somaL = 0, somaC = 0, n = 0;
+        for (let y = base + Math.floor(alt * 0.05); y <= base + Math.max(1, Math.floor(alt * 0.09)); ++y) if (esq[y] >= 0) {
+            somaL += (dir[y] - esq[y]) / 2; somaC += (dir[y] + esq[y]) / 2; ++n;
+        }
+        const tronco = n ? somaL / n : 0.01, centro = n ? somaC / n : 0.5;
+        // copa: a primeira linha bem mais larga que o tronco
+        let yc = base;
+        for (let y = base; y <= topo; ++y) if (esq[y] >= 0 && (dir[y] - esq[y]) / 2 > Math.max(tronco * 3, 0.06)) { yc = y; break; }
+        const vc = yc / H;
+        const o = c * PERFIL_ARVORE_STRIDE;
+        out[o] = vt; out[o + 1] = vc; out[o + 2] = tronco; out[o + 3] = centro;
+        for (let i = 0; i < PERFIL_ARVORE_N; ++i) {
+            // a maior meia largura (em volta do centro do tronco) numa faixa em torno da altura i
+            const ya = yc + (topo - yc) * i / PERFIL_ARVORE_N, yb = yc + (topo - yc) * (i + 1) / PERFIL_ARVORE_N;
+            let m = 0;
+            for (let y = Math.floor(ya); y <= Math.ceil(yb) && y <= topo; ++y) if (esq[y] >= 0) m = Math.max(m, centro - esq[y], dir[y] - centro);
+            out[o + 4 + i] = Math.max(m, tronco);
+        }
+    }
+    return out;
+}
+
+// ---------- atlas de TUFOS de folhagem (árvore híbrida do LOD 0) ----------
+/** tufos por árvore no atlas de folhagem (colunas) */
+export const TUFOS_ARVORE = 4;
+const TAM_TUFO = 64;
+
+/**
+ * Recorta das fotos do atlas de árvores TUFOS_ARVORE pedaços cheios da copa de cada árvore (as janelas mais opacas
+ * e com menos tronco), e dá a cada um um contorno arredondado e irregular que some aos poucos: são os "leaf cards"
+ * da árvore híbrida. Pixels cinza-escuros (o tronco que aparece entre os galhos da foto) ficam transparentes.
+ * Linhas = árvores, colunas = tufos; a linha 0 é a base de cada tufo, como no atlas das árvores.
+ * Devolve também a cor média do tronco de cada foto (r, g, b por árvore).
+ */
+export function folhagemAtlasArvores(tex: THREE.DataTexture, perfil: Float32Array): { textura: THREE.DataTexture; corTronco: Float32Array } {
+    const NC = ARVORE_ATLAS.celulas, T = TAM_TUFO, NT = TUFOS_ARVORE;
+    const img = tex.image as { data: Uint8Array; width: number; height: number };
+    const W = img.width, H = img.height, CW = Math.floor(W / NC), d = img.data;
+    const out = new Uint8Array(NT * T * NC * T * 4);
+    const OW = NT * T;
+    const corTronco = new Float32Array(NC * 3);
+    let semente = 9871;
+    const rnd = () => ((semente = (semente * 1103515245 + 12345) >>> 0) / 4294967296);
+    const px = (c: number, x: number, y: number) => (Math.min(H - 1, Math.max(0, y)) * W + c * CW + Math.min(CW - 1, Math.max(0, x))) * 4;
+    const cinza = (i: number) => {
+        const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        return mx < 70 && (mx - mn) < 0.18 * Math.max(mx, 1) + 6;
+    };
+    for (let c = 0; c < NC; ++c) {
+        const o = c * PERFIL_ARVORE_STRIDE;
+        const vt = perfil[o], vc = perfil[o + 1], tronco = perfil[o + 2], centro = perfil[o + 3];
+        // cor do tronco: os pixels opacos da faixa de baixo, perto do centro
+        let tr = 0, tg = 0, tb = 0, tn = 0;
+        for (let y = 0; y < Math.max(2, vc * H * 0.8); ++y) for (let x = Math.floor((centro - tronco) * CW); x <= Math.ceil((centro + tronco) * CW); ++x) {
+            const i = px(c, x, y); if (d[i + 3] > 200) { tr += d[i]; tg += d[i + 1]; tb += d[i + 2]; ++tn; }
+        }
+        corTronco.set(tn ? [tr / tn / 255, tg / tn / 255, tb / tn / 255] : [0.25, 0.18, 0.12], c * 3);
+        let pMax = 0;
+        for (let i = 0; i < PERFIL_ARVORE_N; ++i) pMax = Math.max(pMax, perfil[o + 4 + i]);
+        const P = Math.max(16, Math.min(160, Math.round(0.42 * pMax * 2 * CW)));   // lado da janela recortada (px)
+        // candidatas: janelas espalhadas pela copa; nota = quanto é opaco - quanto é tronco
+        const cand: { x: number; y: number; nota: number }[] = [];
+        const y0 = Math.floor(vc * H), y1 = Math.floor(vt * H) - P;
+        for (let k = 0; k < 160; ++k) {
+            const y = Math.floor(y0 + rnd() * Math.max(1, y1 - y0));
+            const x = Math.floor(rnd() * Math.max(1, CW - P));
+            let op = 0, tc = 0, n = 0;
+            for (let yy = 0; yy < P; yy += 3) for (let xx = 0; xx < P; xx += 3) {
+                const i = px(c, x + xx, y + yy); ++n;
+                if (d[i + 3] > 128) { ++op; if (cinza(i)) ++tc; }
+            }
+            cand.push({ x, y, nota: op / n - 2.5 * tc / n });
+        }
+        cand.sort((a, b) => b.nota - a.nota);
+        const escolhidas: { x: number; y: number }[] = [];
+        for (const q of cand) {
+            if (escolhidas.length >= NT) break;
+            if (escolhidas.every(e => Math.hypot(e.x - q.x, e.y - q.y) > P * 0.55)) escolhidas.push(q);
+        }
+        while (escolhidas.length < NT) escolhidas.push(cand[escolhidas.length] ?? { x: 0, y: y0 });
+        // média da folhagem (cor dos pixels transparentes, sem contorno escuro no mipmap)
+        let mr = 0, mg = 0, mb = 0, mn = 0;
+        escolhidas.forEach((q, k) => {
+            const fase1 = rnd() * 6.283, fase2 = rnd() * 6.283, fase3 = rnd() * 6.283;
+            for (let ty = 0; ty < T; ++ty) for (let tx = 0; tx < T; ++tx) {
+                // média de caixa da janela (reduz de P para T px)
+                const sx0 = q.x + (tx * P) / T, sy0 = q.y + (ty * P) / T, passo = Math.max(1, P / T);
+                let r = 0, g = 0, b = 0, a = 0, n = 0;
+                for (let yy = 0; yy < passo; yy += 1) for (let xx = 0; xx < passo; xx += 1) {
+                    const i = px(c, Math.floor(sx0 + xx), Math.floor(sy0 + yy));
+                    const al = cinza(i) ? 0 : d[i + 3];
+                    r += d[i] * al; g += d[i + 1] * al; b += d[i + 2] * al; a += al; ++n;
+                }
+                // contorno: um tufo arredondado, de borda recortada em lóbulos, que some aos poucos
+                const u = (tx + 0.5) / T * 2 - 1, v = (ty + 0.5) / T * 2 - 1;
+                const ang = Math.atan2(v, u), rr = Math.hypot(u, v);
+                const borda = 0.80 + 0.10 * Math.sin(3 * ang + fase1) + 0.06 * Math.sin(7 * ang + fase2) + 0.04 * Math.sin(13 * ang + fase3);
+                const m = 1 - Math.min(1, Math.max(0, (rr - (borda - 0.32)) / 0.32));
+                const di = ((c * T + ty) * OW + k * T + tx) * 4;
+                const alfa = (a / n) * m * m * (3 - 2 * m);
+                if (a > 0) { out[di] = r / a; out[di + 1] = g / a; out[di + 2] = b / a; }
+                out[di + 3] = Math.min(255, alfa);
+                if (alfa > 200) { mr += out[di]; mg += out[di + 1]; mb += out[di + 2]; ++mn; }
+            }
+        });
+        const med = mn ? [mr / mn, mg / mn, mb / mn] : [40, 60, 30];
+        for (let ty = 0; ty < T; ++ty) for (let x = 0; x < OW; ++x) {
+            const di = ((c * T + ty) * OW + x) * 4;
+            if (out[di + 3] < 8) { out[di] = med[0]; out[di + 1] = med[1]; out[di + 2] = med[2]; }
+        }
+    }
+    return { textura: criarTextura(out, OW, NC * T, false), corTronco };
+}

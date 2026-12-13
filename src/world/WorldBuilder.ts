@@ -5,11 +5,11 @@ import { Estrada, PASSO, BORDA_LONGE } from './Estrada';
 import { Floresta } from './Floresta';
 import { Grama, gerarGeometriaTufo } from './Grama';
 import { CamadaCartoes } from './CamadaCartoes';
-import { gerarGeometriasArvore, gerarCartoesArvore } from './Arvore';
+import { gerarGeometriasArvore, gerarCartoesArvore, gerarArvoreHibrida } from './Arvore';
 import { geometriaDe } from '@/graphics/Malha';
-import { CAMADA_ARVORE_PS2 } from '@/graphics/ShadowMap';
+import { CAMADA_ARVORE_PS2, CAMADA_ARVORE_HIBRIDA } from '@/graphics/ShadowMap';
 import { definirEstiloMaterial } from '@/graphics/materialPrincipal';
-import { texturasChao, texturaArvores, carregarTexturaArvores, definirTexturaArvores, carregarTexturaGrama, definirTexturaGrama, carregarTexturaAsfalto, definirTexturaAsfalto, texturaSuperficies, carregarTexturaSuperficies, carregarTexturaTerra, definirTexturaSuperficies, TILE_CHAO } from '@/graphics/texturasPS2';
+import { texturasChao, texturaArvores, perfilAtlasArvores, folhagemAtlasArvores, carregarTexturaArvores, definirTexturaArvores, carregarTexturaGrama, definirTexturaGrama, carregarTexturaAsfalto, definirTexturaAsfalto, texturaSuperficies, carregarTexturaSuperficies, carregarTexturaTerra, definirTexturaSuperficies, TILE_CHAO } from '@/graphics/texturasPS2';
 
 /**
  * Com o carro andando, a montagem do mundo faz UMA etapa por frame: as faixas de um chunk perto do carro, ou o terreno
@@ -49,6 +49,9 @@ export class WorldBuilder {
     public florestaMeshes: THREE.InstancedMesh[][] = [[], [], [], []];
     /** estilo PS2: um mesh de cartões por LOD (0 = dois cartões em X; 1 a 3 = um cartão de frente para a câmera). Usam os mesmos buffers de instância do low poly */
     public florestaMeshesPS2: THREE.InstancedMesh[][] = [[], [], [], []];
+    /** estilo retro, LOD 0: tronco sólido + cartões de folhagem (no lugar dos cartões em cruz, só no quadro principal) */
+    public arvoreHibrida: THREE.InstancedMesh | null = null;
+    private folhasHibrida = -1;
     public florestaLotes: Float32Array[] = [];
     private florestaAttrs: THREE.InstancedBufferAttribute[] = [];
     // o passe de sombra tem buffers próprios: reescrever no mesmo frame o buffer que a GPU acabou de usar no mapa de
@@ -96,6 +99,7 @@ export class WorldBuilder {
         private matGrama: THREE.ShaderMaterial,
         private matMoita: THREE.ShaderMaterial,
         private matGramaAlta: THREE.ShaderMaterial,
+        private matArvoreHibrida: THREE.ShaderMaterial,
         private config = GAME_CONFIG,
     ) {
         this.terreno.estrada = this.estrada;   // o terreno é derivado da pista
@@ -148,6 +152,17 @@ export class WorldBuilder {
             m.uniforms.uTexArvore.value = tex;
             (m.uniforms.uTamAtlas.value as THREE.Vector2).set(tex.image.width, tex.image.height);
         }
+        // árvore híbrida: contorno de cada foto e os tufos de folhagem recortados dela
+        const perfil = perfilAtlasArvores(tex);
+        const fol = folhagemAtlasArvores(tex, perfil);
+        const uh = this.matArvoreHibrida.uniforms;
+        (uh.uTexArvore.value as THREE.Texture | null)?.dispose();
+        uh.uTexArvore.value = fol.textura;
+        (uh.uTamAtlas.value as THREE.Vector2).set(fol.textura.image.width, fol.textura.image.height);
+        uh.uPerfilArvore.value = perfil;
+        uh.uTexFoto.value = tex;                                   // núcleo em cruz = o cartão do LOD 1
+        (uh.uTamFoto.value as THREE.Vector2).set(tex.image.width, tex.image.height);
+        (uh.uCorTronco.value as THREE.Vector3[]).forEach((v, i) => v.set(fol.corTronco[i * 3], fol.corTronco[i * 3 + 1], fol.corTronco[i * 3 + 2]));
     }
 
     /**
@@ -568,6 +583,30 @@ export class WorldBuilder {
                 mesh.geometry = geo;
             }
         }
+        // árvore híbrida (LOD 0 do retro): mesma instância dos cartões em cruz
+        this.matArvoreHibrida.uniforms.uAlturaCartao.value = g.alturaTotal;
+        const hib = this.config.arvore.hibrida;
+        this.matArvoreHibrida.uniforms.uTamFolha.value = Math.max(0, hib.tamanhoFolha);
+        const nFolhas = Math.max(1, Math.round(hib.folhas));
+        if (!this.arvoreHibrida || nFolhas !== this.folhasHibrida) {
+            const h = gerarArvoreHibrida(nFolhas);
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(h.positions, 3));
+            geo.setAttribute('aFolha', new THREE.BufferAttribute(h.folha, 4));
+            geo.setAttribute('aTipo', new THREE.BufferAttribute(h.tipo, 3));
+            geo.setIndex(new THREE.BufferAttribute(h.indices, 1));
+            if (!this.arvoreHibrida) {
+                this.arvoreHibrida = new THREE.InstancedMesh(geo, this.matArvoreHibrida, 1);
+                this.arvoreHibrida.frustumCulled = false;
+                this.arvoreHibrida.count = 0;
+                this.arvoreHibrida.visible = false;
+                this.arvoreHibrida.layers.set(CAMADA_ARVORE_HIBRIDA);
+            } else {
+                this.arvoreHibrida.geometry.dispose();
+                this.arvoreHibrida.geometry = geo;
+            }
+            this.folhasHibrida = nFolhas;
+        }
         this.garantirCapacidadeFloresta(Math.max(1, this.config.arvore.arvores.quantidade));
     }
 
@@ -646,6 +685,17 @@ export class WorldBuilder {
                 mesh.count = ps2 ? cont[k] : 0;
                 mesh.visible = ps2 && cont[k] > 0;
             }
+        }
+        // retro, LOD 0: no quadro principal a árvore híbrida entra no lugar dos cartões em cruz. No passe de sombra
+        // ficam os cartões (a híbrida está numa camada que o passe de sombra não desenha)
+        const hib = this.arvoreHibrida;
+        if (hib) {
+            const usar = ps2 && this.config.arvore.hibrida.ligada && !sombraPass;
+            hib.instanceMatrix = attrs[0];
+            this.matArvoreHibrida.uniforms.uDistLod1.value = Math.max(1, this.config.arvore.lod.lod1);
+            hib.count = usar ? cont[0] : 0;
+            hib.visible = usar && cont[0] > 0;
+            if (usar) for (const mesh of this.florestaMeshesPS2[0]) { mesh.count = 0; mesh.visible = false; }
         }
     }
 

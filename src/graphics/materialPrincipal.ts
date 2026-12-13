@@ -4,7 +4,7 @@ import { GAME_CONFIG } from '@/core/config';
 import { corSol, corCeu, corAmbiente } from './cor';
 import {
     vertexPrincipal, fragmentPrincipal, vertexProfundidade, fragmentProfundidade,
-    vertexParticula, fragmentParticula, vertexCeu, fragmentCeu, vertexArvorePS2, fragmentArvorePS2,
+    vertexParticula, fragmentParticula, vertexCeu, fragmentCeu, vertexArvorePS2, vertexArvoreHibrida, fragmentArvorePS2,
     vertexProfundidadeArvore, fragmentProfundidadeArvore, glslSombra, vertexMoita, fragmentMoita, vertexFolha, fragmentFolha,
 } from './shaders';
 import type { Atmosfera } from './Atmosfera';
@@ -169,6 +169,28 @@ export function criarMaterialArvorePS2(u: UniformsCompartilhados, face: boolean)
         defines: face ? { FACE_CAMERA: '1' } : {},
         side: THREE.DoubleSide,
         uniforms: { ...u, uTexArvore: { value: null as THREE.Texture | null }, uTamAtlas: { value: new THREE.Vector2(512, 256) } },
+    });
+}
+
+/** Árvore híbrida do estilo retro (LOD 0): tronco sólido + cartões de folhagem; o atlas e o perfil entram pelo WorldBuilder */
+export function criarMaterialArvoreHibrida(u: UniformsCompartilhados): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+        vertexShader: vertexArvoreHibrida,
+        fragmentShader: fragmentArvorePS2,
+        defines: { HIBRIDA: '1' },
+        side: THREE.DoubleSide,
+        uniforms: {
+            ...u,
+            uTexArvore: { value: null as THREE.Texture | null },
+            uTamAtlas: { value: new THREE.Vector2(512, 256) },
+            uPerfilArvore: { value: new Float32Array(48) },
+            uCorTronco: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0.12, 0.1, 0.08)) },
+            uTexFoto: { value: null as THREE.Texture | null },
+            uTamFoto: { value: new THREE.Vector2(512, 256) },
+            uDistLod1: { value: 300 },
+            uAlturaCartao: { value: 1 },
+            uTamFolha: { value: 1 },
+        },
     });
 }
 

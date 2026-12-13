@@ -24,6 +24,8 @@ export const RAIO_SOMBRA = 60;    // m: valor inicial; o painel muda com opcoes.
 
 /** camada do three dos cartões de árvore do estilo PS2: a passada de sombra os separa do resto (material de profundidade com alpha test) */
 export const CAMADA_ARVORE_PS2 = 1;
+/** árvore híbrida do estilo retro (LOD 0): só a câmera principal a vê; no mapa de sombras entram os cartões em cruz */
+export const CAMADA_ARVORE_HIBRIDA = 2;
 const DISTANCIA_LUZ = 180;        // m
 
 export class ShadowMap {

@@ -211,6 +211,13 @@ export const ABAS: AbaDef[] = [
   {
     titulo: 'arvore config', secoes: [
       {
+        titulo: 'arvore hibrida (perto)', caminho: ['arvore', 'hibrida'], somenteRetro: true, campos: [
+          { nome: 'folhas', apresentacao: 'tufos de folhagem por arvore', tipo: 'uint', min: 1 },
+          { nome: 'tamanhoFolha', apresentacao: 'tamanho dos tufos', percentual: true, tipo: 'float', min: 0 },
+        ],
+        interruptores: [{ nome: 'ligada', rotulo: 'tronco solido e tufos de folhagem' }],
+      },
+      {
         titulo: 'colisao com o tronco', caminho: ['arvore', 'colisao'], campos: [
           { nome: 'escalaRaio', apresentacao: 'tamanho do tronco na colisao', percentual: true, tipo: 'float', min: 0 },
           { nome: 'quique', apresentacao: 'quique na batida', percentual: true, tipo: 'float', min: 0, max: 1 },
@@ -227,7 +234,7 @@ export const ABAS: AbaDef[] = [
           { nome: 'anguloRandMax', apresentacao: 'rotacao aleatoria maxima', unidade: 'graus', tipo: 'float' },
           { nome: 'inclinacaoRandMax', apresentacao: 'inclinacao aleatoria maxima', tipo: 'float' },
           { nome: 'afundamentoBase', apresentacao: 'afundamento da base', unidade: 'm', tipo: 'float' },
-          { nome: 'segmentosTronco', apresentacao: 'segmentos do tronco', tipo: 'uint' },
+          { nome: 'segmentosTronco', apresentacao: 'lados das copas', tipo: 'uint' },
           { nome: 'distanciaEstrada', apresentacao: 'distancia da estrada', unidade: 'm', tipo: 'float' },
         ]
       },

@@ -387,6 +387,184 @@ void main() {
 }
 `;
 
+// Árvore HÍBRIDA do estilo retro (LOD 0). Três partes na mesma geometria (gerarArvoreHibrida):
+//  - núcleo: os MESMOS dois cartões em cruz do LOD 1 (a foto inteira), sem o tronco da foto. Dá a silhueta e a
+//    densidade exatas da foto, então a troca de LOD não muda o formato nem deixa a copa vazada;
+//  - tufos ("leaf cards"): recortes da copa da própria foto em direções fixas, inclinados para fora como galhos, por
+//    cima do núcleo. Dão o volume de perto e de cima e somem aos poucos antes da distância do LOD 1;
+//  - tronco sólido, torto e irregular, com a cor do tronco da foto.
+// O encaixe na foto sorteada usa o perfil medido no atlas (perfilAtlasArvores). Mesmo sorteio dos outros LODs.
+export const vertexArvoreHibrida = /* glsl */ `
+attribute vec4 aFolha;           // tufo: raio 0..1, ângulo, altura 0..1 na copa, tamanho
+attribute vec3 aTipo;            // 0 tronco / 1 tufo / 2 núcleo, claridade, inclinação do tufo (rad)
+uniform float uPerfilArvore[48]; // 4 árvores x (topo, início da copa, meia largura do tronco, centro do tronco, 8 larguras)
+uniform vec3  uCorTronco[4];     // cor média do tronco de cada foto
+uniform float uAlturaCartao;     // altura do cartão (unidades do modelo): a célula do atlas tem 1:2
+uniform float uTamFolha;         // escala dos tufos
+uniform vec3  uLightDir;
+varying vec2 vUv;
+varying vec3 vRel;
+varying vec3 vTom;
+varying float vFrente;
+varying float vTipo;
+varying float vCortaV;
+varying float vAltTronco;
+varying vec3 vCorTronco;
+varying vec2 vCasca;
+${glslHashArvore}
+
+float larguraCopa(int o, float y) {          // meia largura da copa (fração da célula) na altura y (fração da célula)
+    float vt = uPerfilArvore[o], vc = uPerfilArvore[o + 1];
+    float f = clamp((y - vc) / max(vt - vc, 1e-3), 0.0, 1.0) * 8.0 - 0.5;
+    int i0 = int(clamp(floor(f), 0.0, 7.0));
+    int i1 = int(clamp(floor(f) + 1.0, 0.0, 7.0));
+    return mix(uPerfilArvore[o + 4 + i0], uPerfilArvore[o + 4 + i1], clamp(f - floor(f), 0.0, 1.0));
+}
+
+void main() {
+    mat4 inst = mat4(1.0);
+#ifdef USE_INSTANCING
+    inst = instanceMatrix;
+#endif
+    float h1 = hash12(inst[3].xz * 10.0);
+    float h2 = hash12(inst[3].zx * 10.0 + 17.0);
+    float h3 = hash12(inst[3].xz * 17.0 + 3.0);
+    float h4 = hash12(inst[3].zx * 23.0 + 11.0);
+    float h5 = hash12(inst[3].xz * 31.0 + 5.0);
+    float variante = floor(h1 * 4.0);
+    int iv = int(variante);
+    int o = iv * 12;
+    float vt = uPerfilArvore[o], vc = uPerfilArvore[o + 1], tronco = uPerfilArvore[o + 2], centro = uPerfilArvore[o + 3];
+    vCorTronco = uCorTronco[iv];
+    vCortaV = vc + 0.01;
+    vAltTronco = 0.0;
+    vCasca = vec2(0.0);
+
+    float H = uAlturaCartao, W = 0.5 * H;     // tamanho do cartão (célula 1:2)
+    float sy = length(inst[1].xyz);           // escala uniforme, como os cartões de frente
+    vec4 base = modelViewMatrix * inst * vec4(0.0, 0.0, 0.0, 1.0);
+    mat3 vm = mat3(viewMatrix);
+    vec3 L = normalize(uLightDir + 1e-5);
+    vec4 mvPos;
+    float claro = 1.0;
+    vTom = (0.86 + 0.28 * h3) * vec3(1.0 + 0.10 * (h4 - 0.5), 1.0, 1.0 - 0.14 * (h4 - 0.5));
+    float espelho = (h2 > 0.5) ? -1.0 : 1.0;
+    float giro = h4 * 6.2831853;
+    vTipo = aTipo.x;
+
+    if (aTipo.x > 1.5) {
+        // núcleo: exatamente o cartão em cruz do LOD 1 (mesma matriz, mesmo recorte do atlas)
+        float kx = length(inst[1].xyz) / max(length(inst[0].xyz), 1e-4);
+        float kz = length(inst[1].xyz) / max(length(inst[2].xyz), 1e-4);
+        vec3 pc = vec3(position.x * W * 0.5, position.y * H, position.z * W * 0.5);
+        mvPos = modelViewMatrix * inst * vec4(pc.x * kx, pc.y, pc.z * kz, 1.0);
+        vec3 nLocal = abs(position.x) > abs(position.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+        vec3 nVista = normalize(mat3(modelViewMatrix * inst) * nLocal);
+        vFrente = abs(dot(nVista, normalize(mvPos.xyz)));
+        float u = (abs(position.x) > abs(position.z) ? position.x : position.z) * 0.5 + 0.5;
+        u = (h2 > 0.5) ? 1.0 - u : u;
+        vUv = vec2((u + variante) * 0.25, position.y);
+    } else if (aTipo.x < 0.5) {
+        // tronco e galhos grossos. Copa larga e baixa (árvore de folhas): o tronco afina pouco, para na bifurcação e
+        // saem os galhos inclinados para dentro da copa. Copa alta e estreita (pinheiro): tronco que afina e sobe até
+        // um terço da copa, sem galhos
+        float pMax = 0.0;
+        for (int i = 0; i < 8; ++i) pMax = max(pMax, uPerfilArvore[o + 4 + i]);
+        float galhos = smoothstep(0.9, 1.4, (2.0 * pMax * W) / max((vt - vc) * H, 1e-3));
+        float alt = mix(vc, vt, mix(0.3, 0.08, galhos)) * H;
+        float afina = mix(0.3, 0.75, galhos);
+        float r0 = tronco * W;
+        float dirInc = h3 * 6.2831853;
+        vec3 eixoInc = vec3(cos(dirInc), 0.0, sin(dirInc));
+        vec3 eixoCurva = vec3(-sin(dirInc), 0.0, cos(dirInc));
+        float incAmt = (0.25 + 0.75 * h5) * 0.05 * alt;
+        float ang = atan(position.z, position.x);
+        float iA = mod(floor(fract(ang / 6.2831853 + 1.0) * 5.0 + 0.5), 5.0);           // índice do lado (pentágono, sem costura)
+        float y = position.y;
+        // ângulo contínuo dentro da face (o último vértice da volta é 1, não 0: a casca não amassa na costura)
+        float aCont = fract(ang / 6.2831853 + 1.0);
+        if (aCont < aFolha.y / 6.2831853 - 0.5) aCont += 1.0;
+        vec3 p;
+        vec3 n;
+        if (aFolha.x < 0.5) {
+            float calombo = hash12(vec2(iA, floor(y * 7.0 + 0.5)) + h5 * 13.0);
+            float pe = 1.0 + (0.35 + 0.4 * hash12(vec2(iA, 3.0) + h5 * 7.0)) * exp(-y * alt / (0.03 * H));   // raízes
+            float raio = 0.9 * r0 * mix(1.0, afina, y) * (0.85 + 0.3 * calombo) * pe;
+            vec3 eixo = eixoInc * incAmt * y * y + eixoCurva * sin(y * 5.0 + h5 * 6.2831853) * r0 * 0.6 * y;
+            p = vec3(position.x * raio, y * alt, position.z * raio) + eixo;
+            n = vec3(cos(aFolha.y), 0.0, sin(aFolha.y));        // normal da face (faces chapadas)
+            vCasca = vec2(aCont, y * alt / max(r0 * 6.2831853, 1e-3));
+            vUv.y = min(y * alt / H, vc * 0.92);
+            vAltTronco = y;
+        } else {
+            // galho: sai do topo do tronco na direção sorteada, curvando para cima, até o meio do raio da copa
+            vec3 topo = vec3(0.0, alt, 0.0) + eixoInc * incAmt + eixoCurva * sin(5.0 + h5 * 6.2831853) * r0 * 0.6;
+            float dg = aFolha.z + giro;
+            vec3 radial = vec3(cos(dg), 0.0, sin(dg));
+            float incl = aFolha.w * (1.0 - 0.35 * y);                                   // curva para cima
+            vec3 D = normalize(radial * sin(incl) + vec3(0.0, cos(incl), 0.0));
+            float comp = galhos * 0.55 * larguraCopa(o, vc + 0.3 * (vt - vc)) * W / max(sin(aFolha.w), 0.3);
+            vec3 centro3 = topo + (radial * sin(aFolha.w) * (y - 0.175 * y * y) + vec3(0.0, cos(aFolha.w), 0.0) * (y + 0.2 * y * y)) * comp;
+            vec3 e1 = normalize(cross(D, vec3(0.0, 1.0, 0.0)) + 1e-5);
+            vec3 e2 = cross(e1, D);
+            float rb = r0 * afina * mix(0.75, 0.3, y) * (0.85 + 0.3 * hash12(vec2(iA, aFolha.x) + h5 * 5.0));
+            p = centro3 + (e1 * position.x + e2 * position.z) * rb;
+            n = normalize(e1 * cos(aFolha.y) + e2 * sin(aFolha.y));
+            vCasca = vec2(aCont, (alt + y * comp) / max(r0 * 6.2831853, 1e-3));
+            vUv.y = vc * 0.85;
+            vAltTronco = 1.0;
+        }
+        // a casca vem do tronco da FOTO: a volta do tronco percorre a largura do tronco na foto (ida e volta)
+        float volta = 1.0 - 2.0 * abs(2.0 * fract(vCasca.x) - 1.0);
+        float uT = centro + 0.8 * tronco * volta;
+        uT = (h2 > 0.5) ? 1.0 - uT : uT;
+        vUv.x = (uT + variante) * 0.25;
+        mvPos = vec4(base.xyz + vm * (p * sy), 1.0);
+        // a foto já tem a luz dela: só um pouco mais claro do lado do sol e mais escuro do outro (média ~1)
+        claro = 0.82 + 0.38 * max(dot(n, normalize(vec3(L.x, 0.0, L.z) + 1e-5)), 0.0) + 0.1 * max(n.y, 0.0);
+        vFrente = 1.0;
+    } else {
+        float pMax = 0.0;
+        for (int i = 0; i < 8; ++i) pMax = max(pMax, uPerfilArvore[o + 4 + i]);
+        float y0 = mix(vc, vt, aFolha.z);
+        float lw0 = larguraCopa(o, y0);
+        float S = aFolha.w * uTamFolha * W * (0.15 * pMax + 0.7 * lw0);    // lado do tufo
+        float pitch = aTipo.z;
+        float meioV = 0.5 * S * cos(pitch);
+        // perto do eixo a copa começa mais alto (embaixo do miolo fica o tronco, como na foto)
+        float yMin = vc * H + meioV + (1.0 - aFolha.x) * 0.18 * (vt - vc) * H;
+        float yc = clamp(y0 * H, yMin, max(vt * H - meioV, yMin));
+        float lw = larguraCopa(o, yc / H) * W;
+        float ang = aFolha.y + giro;
+        vec3 radial = vec3(cos(ang), 0.0, sin(ang));
+        vec3 tang = vec3(-radial.z, 0.0, radial.x);
+        float desvio = (fract(aFolha.y * 4.236) - 0.5) * 1.2;
+        vec3 T = normalize(tang * cos(desvio) + radial * sin(desvio));
+        vec3 fora = normalize(cross(vec3(0.0, 1.0, 0.0), T));
+        if (dot(fora, radial) < 0.0) fora = -fora;
+        vec3 B = vec3(0.0, 1.0, 0.0) * cos(pitch) + fora * sin(pitch);
+        // a ponta de fora do tufo fica no contorno da foto (um pouco para dentro: o núcleo já dá a borda)
+        float meioH = 0.5 * S * max(abs(dot(T, radial)), sin(pitch) * abs(dot(fora, radial)));
+        float rho = aFolha.x * max(0.95 * lw - meioH, 0.0);
+        vec3 c = radial * rho + vec3(0.0, yc, 0.0);
+        vec3 pLocal = c + (T * position.x + B * position.y) * S;
+        mvPos = vec4(base.xyz + vm * (pLocal * sy), 1.0);
+        vec3 N = normalize(cross(T, B));
+        vFrente = abs(dot(vm * N, normalize(mvPos.xyz)));
+        // claridade em torno de 1 (a foto já tem a luz): fora e em cima um pouco mais claros, o lado do sol também
+        float sol = dot(radial, normalize(vec3(L.x, 0.0, L.z) + 1e-5)) * aFolha.x;
+        claro = mix(0.8, 1.08, aTipo.y) + 0.08 * sol + 0.06 * abs(N.y) * max(L.y, 0.0);
+        float k = floor(fract(aFolha.y * 7.31 + h1 * 3.7) * 4.0);
+        float u = position.x + 0.5;
+        if (fract(aFolha.y * 3.17) > 0.5) u = 1.0 - u;
+        vUv = vec2((k + u) * 0.25, (variante + position.y + 0.5) * 0.25);
+    }
+    vTom *= claro;
+    vRel = mvPos.xyz * mat3(viewMatrix);
+    gl_Position = projectionMatrix * mvPos;
+}
+`;
+
 export const fragmentArvorePS2 = /* glsl */ `
 ${glslHorizonte}
 ${glslHashArvore}
@@ -394,6 +572,23 @@ varying vec2 vUv;
 varying vec3 vRel;
 varying vec3 vTom;
 varying float vFrente;
+#ifdef HIBRIDA
+varying float vTipo;
+varying float vCortaV;
+varying float vAltTronco;
+varying vec3 vCorTronco;
+varying vec2 vCasca;
+uniform sampler2D uTexFoto;       // atlas das fotos (núcleo em cruz)
+uniform vec2  uTamFoto;
+uniform float uDistLod1;          // m: distância da troca para os cartões (os tufos somem antes)
+float ruidoCasca(vec2 p) {         // ruído de valor; x periódico em 10 colunas (volta inteira do tronco)
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash12(vec2(mod(i.x, 10.0), i.y)), b = hash12(vec2(mod(i.x + 1.0, 10.0), i.y));
+    float c = hash12(vec2(mod(i.x, 10.0), i.y + 1.0)), d = hash12(vec2(mod(i.x + 1.0, 10.0), i.y + 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+#endif
 uniform sampler2D uTexArvore;
 uniform vec2  uTamAtlas;          // tamanho do atlas em pixels (muda quando as árvores vêm de PNG)
 uniform vec3  uLightDir;
@@ -404,16 +599,46 @@ uniform float uAmbient;
 uniform float uDiffuse;
 
 void main() {
+#ifdef HIBRIDA
+    bool tronco = vTipo < 0.5, nucleo = vTipo > 1.5;
+    vec4 t = (nucleo || tronco) ? texture2D(uTexFoto, vUv) : texture2D(uTexArvore, vUv);
+    if (nucleo && vUv.y < vCortaV) discard;                 // o tronco da foto: quem desenha é o tronco sólido
+    if (!tronco && !nucleo) {
+        // tufos somem aos poucos (pontilhado) no último terço antes da troca de LOD: lá fica só o núcleo = o LOD 1
+        float some = smoothstep(0.65 * uDistLod1, 0.95 * uDistLod1, length(vRel));
+        if (hash12(gl_FragCoord.xy * 1.37 + 0.5) < some) discard;
+    }
+    if (tronco) {
+        // casca: os pixels do tronco da foto (onde a foto é transparente, a cor média dele), com sulcos e manchas
+        // leves por cima para a repetição não aparecer
+        vec2 q = vec2(vCasca.x * 10.0, vCasca.y * 2.0);
+        float sulco = ruidoCasca(vec2(q.x, q.y * 0.25));
+        float mancha = ruidoCasca(q * vec2(1.0, 2.0) + 7.0);
+        vec3 foto = mix(vCorTronco, t.rgb, smoothstep(0.3, 0.8, t.a));
+        float pe = mix(0.85, 1.0, smoothstep(0.0, 0.12, vAltTronco));
+        t = vec4(foto * (0.85 + 0.75 * sulco * (0.55 + 0.45 * mancha)) * pe, 1.0);
+    }
+    vec2 tx = vUv * (nucleo ? uTamFoto : uTamAtlas);
+#else
     vec4 t = texture2D(uTexArvore, vUv);
+    vec2 tx = vUv * uTamAtlas;
+#endif
 
     // alpha test; longe o mipmap dilui o alfa e a folhagem ralearia, então o limiar cai com o nível do mipmap
-    vec2 tx = vUv * uTamAtlas;
     vec2 dx = dFdx(tx), dy = dFdy(tx);
     float lod = max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6)));
+#ifdef HIBRIDA
+    if (!tronco && t.a < clamp((nucleo ? 0.5 : 0.4) - 0.06 * lod, 0.15, 0.5)) discard;
+#else
     if (t.a < clamp(0.5 - 0.06 * lod, 0.18, 0.5)) discard;
+#endif
     // cartão em cruz visto de quina: a textura vem do mipmap mais reduzido (a árvore vira uma média esverdeada) e o
     // cartão inteiro apareceria como um risco da altura dele. Some aos poucos; o outro cartão da cruz cobre a árvore
+#ifdef HIBRIDA
+    if (vFrente < (nucleo ? 0.12 + 0.18 * hash12(gl_FragCoord.xy) : 0.06 + 0.10 * hash12(gl_FragCoord.xy))) discard;   // de quina: os outros cobrem
+#else
     if (vFrente < 0.12 + 0.18 * hash12(gl_FragCoord.xy)) discard;
+#endif
 
     // a luz já está pintada; aqui só segue o dia e a noite. 0.67 = o valor com a luz padrão (cor fica como pintada)
     vec3 luz = (uAmbient * uAmbientColor + uDiffuse * 0.6 * max(uLightDir.y, 0.0) * uLightColor) / 0.67;

@@ -180,6 +180,11 @@ export const GAME_CONFIG = {
             arvoresIsoladas: 30.0,   // grupos de 1 a 3 árvores por km² no campo aberto
         },
         // o carro bate no tronco das árvores (um cilindro vertical). Fica fora de `arvores`: mudar não refaz a vegetação
+        hibrida: {
+            ligada: true,            // retro: perto da câmera (LOD 0) a árvore é tronco sólido + cartões de folhagem
+            folhas: 60,              // tufos de folhagem por árvore
+            tamanhoFolha: 1.0,       // escala dos cartões
+        },
         colisao: {
             ligada: true,
             escalaRaio: 1.0,         // multiplica o raio do tronco (low poly: o raio desenhado; retro: o tronco da foto)
