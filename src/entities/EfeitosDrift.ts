@@ -190,7 +190,13 @@ export class EfeitosDrift {
         const chanceRolando = vel > VEL_MIN_GRAMA ? Math.min(1, ((vel - VEL_MIN_GRAMA) / FAIXA_GRAMA * 5.0 + 0.1) / 100) : 0;
         // 0..1: da velocidade mínima das nuvens até a velocidade máxima do carro
         const velMax = this.config.carro.fisica.velMaxKmh / 3.6;
-        const fracVel = Math.min(1, Math.max(0, (vel - VEL_MIN_NUVEM) / Math.max(0.01, velMax - VEL_MIN_NUVEM)));
+        // neve e areia: no retro a quantidade e a velocidade mínima vêm do painel; o low poly fica como era
+        const retro = this.config.opcoes.estiloPS2;
+        const cn = this.config.terreno.neveAreia;
+        const velMinNuvem = retro ? Math.max(0, cn.velocidadeMinima) / 3.6 : VEL_MIN_NUVEM;
+        const escalaNuvem = retro ? Math.max(0, cn.quantidade) / TAXA_NUVEM_MAX : 1;
+        const escalaDriftNuvem = retro ? Math.max(0, cn.drift) : 1;
+        const fracVel = Math.min(1, Math.max(0, (vel - velMinNuvem) / Math.max(0.01, velMax - velMinNuvem)));
         // folhas com foto (estilo retro, com as fotos carregadas): bem mais folhas, já em velocidades baixas
         const cf = this.config.terreno.folhas;
         const folhasFoto = this.config.opcoes.estiloPS2 && this.nFotosFolha > 0;
@@ -202,7 +208,7 @@ export class EfeitosDrift {
         const velMinFolha = Math.max(0, cf.velocidadeMinima) / 3.6;
         const fracFolha = Math.min(1, Math.max(0, (vel - velMinFolha) / Math.max(0.01, velMax - velMinFolha)));
         const taxaFolhaFoto = vel > velMinFolha ? Math.max(0, cf.quantidade) * (0.3 + 0.7 * fracFolha) * (1 + intensidade) : 0;
-        let velMinRolando = folhasFoto ? Math.min(VEL_MIN_NUVEM, velMinFolha) : VEL_MIN_NUVEM;
+        let velMinRolando = folhasFoto ? Math.min(velMinNuvem, velMinFolha) : velMinNuvem;
         if (gramaFoto) velMinRolando = Math.min(velMinRolando, velMinGramaFoto);
 
         for (let roda = 0; roda < 4; ++roda) {
@@ -226,6 +232,9 @@ export class EfeitosDrift {
                             if (u < s.neve) ++nNeve;
                             else if (u < s.neve + s.deserto) ++nAreia;   // nos outros terrenos o drift só levanta o que a roda já levanta (abaixo)
                         }
+                        // retro: mais nuvens no drift (a parte fracionária vira chance de uma a mais)
+                        const mais = (k: number) => { const x = k * escalaDriftNuvem; return Math.floor(x) + (randGlobal.randFloat(0, 1) < x - Math.floor(x) ? 1 : 0); };
+                        if (escalaDriftNuvem !== 1) { nAreia = mais(nAreia); nNeve = mais(nNeve); }
                         this.corTmp.x = s.r; this.corTmp.y = s.g; this.corTmp.z = s.b;
                         if (nAreia) this.particulas.emitirNuvem(TipoNuvem.AREIA, pos, velVec, dt, nAreia, this.corTmp);
                         if (nNeve) this.particulas.emitirNuvem(TipoNuvem.NEVE, pos, velVec, dt, nNeve, COR_NEVE);
@@ -240,8 +249,8 @@ export class EfeitosDrift {
             const dev = this.devidoRolando[roda];
             if (noChao && !noAsfalto && vel > velMinRolando) {
                 const s = this.superficie(roda, pos.x, pos.z);
-                const nuvens = vel > VEL_MIN_NUVEM ? 1 : 0;
-                const taxaNuvem = (TAXA_NUVEM_MIN + (TAXA_NUVEM_MAX - TAXA_NUVEM_MIN) * fracVel) * nuvens;
+                const nuvens = vel > velMinNuvem ? 1 : 0;
+                const taxaNuvem = (TAXA_NUVEM_MIN + (TAXA_NUVEM_MAX - TAXA_NUVEM_MIN) * fracVel) * nuvens * escalaNuvem;
                 const taxaPoeira = (TAXA_POEIRA_MIN + (TAXA_POEIRA_MAX - TAXA_POEIRA_MIN) * fracVel) * nuvens;
                 const pesoGrama = Math.max(0, 1 - s.neve - s.deserto - s.rocha - s.outono);
                 const taxaGrama = chanceRolando * TAXA_FRAME;

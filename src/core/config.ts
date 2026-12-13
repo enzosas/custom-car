@@ -156,6 +156,12 @@ export const GAME_CONFIG = {
             tamanho: 0.2,            // m: largura da imagem de um filete (o filete tem 1,5 vez isso de comprimento)
             corFoto: 0.2,            // 0 = cor da grama do chão, 1 = cor da foto
         },
+        /** nuvens de neve e areia que o carro levanta fora do asfalto (só no estilo retro; o low poly fica como era) */
+        neveAreia: {
+            quantidade: 75,          // nuvens por segundo por roda, na velocidade máxima e em terreno todo de neve/areia (low poly: 30)
+            velocidadeMinima: 15,    // km/h: abaixo disso nada sai (low poly: ~22)
+            drift: 2.5,              // multiplica o que sai das rodas de trás derrapando (low poly: 1)
+        },
         /** marcas de pneu no estilo retro */
         marcasRetro: {
             naPedra: true,           // no retro as marcas só ficam no asfalto; true = também na rocha (mais fracas)

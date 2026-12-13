@@ -189,6 +189,13 @@ export const ABAS: AbaDef[] = [
         ]
       },
       {
+        titulo: 'neve e areia levantadas', caminho: ['terreno', 'neveAreia'], somenteRetro: true, campos: [
+          { nome: 'quantidade', apresentacao: 'quantidade (por roda)', unidade: 'por s', tipo: 'float', min: 0 },
+          { nome: 'velocidadeMinima', apresentacao: 'velocidade minima', unidade: 'km/h', tipo: 'float', min: 0 },
+          { nome: 'drift', apresentacao: 'a mais no drift', percentual: true, tipo: 'float', min: 0 },
+        ]
+      },
+      {
         titulo: 'grama levantada', caminho: ['terreno', 'gramaLevantada'], somenteRetro: true, campos: [
           { nome: 'quantidade', apresentacao: 'quantidade (por roda)', unidade: 'por s', tipo: 'float', min: 0 },
           { nome: 'velocidadeMinima', apresentacao: 'velocidade minima', unidade: 'km/h', tipo: 'float', min: 0 },
