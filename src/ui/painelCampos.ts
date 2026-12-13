@@ -23,9 +23,16 @@ export interface CampoDef {
   unidade?: string;
   /** a config guarda uma fração (0,55) e o painel mostra porcentagem (55 %); só a exibição muda */
   percentual?: boolean;
+  /** o campo só aparece num dos estilos (no outro ele não teria efeito) */
+  estilo?: Estilo;
+  /** texto mostrado no estilo retro, quando diferente de `apresentacao` */
+  apresentacaoRetro?: string;
 }
 
-export interface InterruptorDef { nome: string; rotulo: string }
+/** 'retro' ou 'lowpoly': cada estilo é como um jogo separado, com seus próprios valores e só os campos que o afetam */
+export type Estilo = 'retro' | 'lowpoly';
+
+export interface InterruptorDef { nome: string; rotulo: string; estilo?: Estilo }
 
 /** ações que um botão do painel pode disparar (implementadas em ConfigPanel, via AcoesPainel) */
 export type AcaoPainel = 'novaSeed';
@@ -54,13 +61,35 @@ export interface SecaoDef {
   aplicarAoSoltar?: boolean;
   /** a seção só aparece no estilo retro (no low poly ela não teria efeito) */
   somenteRetro?: boolean;
+  /** a seção só aparece no estilo low poly */
+  somenteLowPoly?: boolean;
 }
 
 export interface AbaDef { titulo: string; secoes: SecaoDef[] }
 
-/** seções da aba que aparecem no estilo atual */
+const cacheVisiveis = new WeakMap<AbaDef, { retro: SecaoDef[]; lowpoly: SecaoDef[] }>();
+
+function filtrarAba(aba: AbaDef, retro: boolean): SecaoDef[] {
+  const vale = (e?: Estilo) => !e || (e === 'retro') === retro;
+  const out: SecaoDef[] = [];
+  for (const s of aba.secoes) {
+    if (s.somenteRetro && !retro) continue;
+    if (s.somenteLowPoly && retro) continue;
+    const campos = s.campos.filter((c) => vale(c.estilo))
+      .map((c) => (retro && c.apresentacaoRetro ? { ...c, apresentacao: c.apresentacaoRetro } : c));
+    const interruptores = s.interruptores?.filter((i) => vale(i.estilo));
+    // seção que ficou sem nada para mostrar some
+    if (!campos.length && !interruptores?.length && !s.botoes?.length && !s.seletorEstilo) continue;
+    out.push({ ...s, campos, interruptores });
+  }
+  return out;
+}
+
+/** seções da aba que aparecem no estilo atual, só com os campos que afetam esse estilo */
 export function secoesVisiveis(aba: AbaDef): SecaoDef[] {
-  return aba.secoes.filter((s) => !s.somenteRetro || GAME_CONFIG.opcoes.estiloPS2);
+  let c = cacheVisiveis.get(aba);
+  if (!c) { c = { retro: filtrarAba(aba, true), lowpoly: filtrarAba(aba, false) }; cacheVisiveis.set(aba, c); }
+  return GAME_CONFIG.opcoes.estiloPS2 ? c.retro : c.lowpoly;
 }
 
 export const ABAS: AbaDef[] = [
@@ -241,7 +270,7 @@ export const ABAS: AbaDef[] = [
           { nome: 'anguloRandMax', apresentacao: 'rotacao aleatoria maxima', unidade: 'graus', tipo: 'float' },
           { nome: 'inclinacaoRandMax', apresentacao: 'inclinacao aleatoria maxima', tipo: 'float' },
           { nome: 'afundamentoBase', apresentacao: 'afundamento da base', unidade: 'm', tipo: 'float' },
-          { nome: 'segmentosTronco', apresentacao: 'lados das copas', tipo: 'uint' },
+          { nome: 'segmentosTronco', apresentacao: 'lados das copas', tipo: 'uint', estilo: 'lowpoly' },
           { nome: 'distanciaEstrada', apresentacao: 'distancia da estrada', unidade: 'm', tipo: 'float' },
         ]
       },
@@ -255,9 +284,9 @@ export const ABAS: AbaDef[] = [
       },
       {
         titulo: 'distancias de LOD', caminho: ['arvore', 'lod'], campos: [
-          { nome: 'lod1', apresentacao: 'fim do LOD 0 (completa / cruz)', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'lod2', apresentacao: 'fim do LOD 1 (3 segmentos)', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'lod3', apresentacao: 'fim do LOD 2 (cone)', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'lod1', apresentacao: 'fim do LOD 0 (completa)', apresentacaoRetro: 'fim do LOD 0 (hibrida)', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'lod2', apresentacao: 'fim do LOD 1 (3 segmentos)', apresentacaoRetro: 'fim do LOD 1 (cartao)', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'lod3', apresentacao: 'fim do LOD 2 (cone)', apresentacaoRetro: 'fim do LOD 2 (cartao)', unidade: 'm', tipo: 'float', min: 0 },
           { nome: 'maxima', apresentacao: 'distancia maxima', unidade: 'm', tipo: 'float', min: 0 },
         ]
       },
@@ -266,7 +295,7 @@ export const ABAS: AbaDef[] = [
   {
     titulo: 'grama config', secoes: [
       {
-        titulo: 'grama', caminho: ['grama', 'grama'], campos: [
+        titulo: 'grama', caminho: ['grama', 'grama'], somenteLowPoly: true, campos: [
           { nome: 'quantidade', apresentacao: 'quantidade', tipo: 'uint' },
           { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float' },
           { nome: 'raio', apresentacao: 'raio', unidade: 'm', tipo: 'float' },
@@ -368,9 +397,9 @@ export const ABAS: AbaDef[] = [
         titulo: 'nuvens', caminho: ['ceu', 'parametros'], campos: [
           { nome: 'nuvensQuantidade', apresentacao: 'quantidade', tipo: 'uint', min: 0 },
           { nome: 'nuvensAltura', apresentacao: 'altitude', unidade: 'm', tipo: 'float' },
-          { nome: 'nuvensRaio', apresentacao: 'alcance em volta da camera', unidade: 'm', tipo: 'float' },
+          { nome: 'nuvensRaio', apresentacao: 'alcance em volta da camera', unidade: 'm', tipo: 'float', estilo: 'lowpoly' },
           { nome: 'nuvensEscala', apresentacao: 'tamanho', tipo: 'float' },
-          { nome: 'nuvensBrilho', apresentacao: 'brilho (low poly)', tipo: 'float', min: 0, max: 2 },
+          { nome: 'nuvensBrilho', apresentacao: 'brilho', tipo: 'float', min: 0, max: 2, estilo: 'lowpoly' },
           { nome: 'nuvensVelocidade', apresentacao: 'velocidade do vento', unidade: 'm/s', tipo: 'float' },
           { nome: 'nuvensDirecao', apresentacao: 'direcao do vento', unidade: 'graus', tipo: 'float', min: 0, max: 360, ciclico: true },
         ],
@@ -389,20 +418,20 @@ export const ABAS: AbaDef[] = [
         ]
       },
       {
-        titulo: 'imagem (retro)', caminho: ['opcoes'], campos: [
+        titulo: 'imagem', caminho: ['opcoes'], somenteRetro: true, campos: [
           { nome: 'alturaInternaPS2', apresentacao: 'altura interna', unidade: 'px', tipo: 'uint', min: 240, max: 1080 },
           { nome: 'escalaTexturaPS2', apresentacao: 'escala das texturas do chao', tipo: 'float', min: 0.25, max: 4 },
         ]
       },
       {
-        titulo: 'neblina e horizonte (retro)', caminho: ['opcoes'], campos: [
+        titulo: 'neblina e horizonte', caminho: ['opcoes'], somenteRetro: true, campos: [
           { nome: 'neblinaInicioPS2', apresentacao: 'neblina: inicio', unidade: 'm', tipo: 'float', min: 0, max: 1000 },
           { nome: 'neblinaFimPS2', apresentacao: 'neblina: fim', unidade: 'm', tipo: 'float', min: 100, max: 2000 },
           { nome: 'tomHorizontePS2', apresentacao: 'horizonte azul-acinzentado', percentual: true, tipo: 'float', min: 0, max: 1 },
         ]
       },
       {
-        titulo: 'chao (retro)', caminho: ['opcoes'], campos: [
+        titulo: 'chao', caminho: ['opcoes'], somenteRetro: true, campos: [
           { nome: 'contrasteGramaPS2', apresentacao: 'detalhe da grama', percentual: true, tipo: 'float', min: 0, max: 1.5 },
           { nome: 'corDetalheGramaPS2', apresentacao: 'cor do detalhe da grama', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'contrasteSuperficiesPS2', apresentacao: 'detalhe de pedra, neve, areia e terra', percentual: true, tipo: 'float', min: 0, max: 1.5 },
