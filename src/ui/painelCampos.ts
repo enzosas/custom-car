@@ -202,19 +202,13 @@ export const ABAS: AbaDef[] = [
           { nome: 'espacamento', apresentacao: 'espacamento', tipo: 'float' },
           { nome: 'ondulacao', apresentacao: 'ondulacao (altura)', tipo: 'float' },
           { nome: 'comprimentoOnda', apresentacao: 'comprimento da onda', unidade: 'm', tipo: 'float' },
-          { nome: 'oitavas', apresentacao: 'oitavas', tipo: 'uint', min: 1, max: 8 },
-          { nome: 'persistencia', apresentacao: 'persistencia', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'celulasPorChunk', apresentacao: 'celulas por chunk', tipo: 'uint', min: 4, max: 250 },
-          { nome: 'raioChunks', apresentacao: 'raio de chunks', tipo: 'uint', min: 1, max: 12 },
         ]
       },
       {
         titulo: 'paleta (cor por bioma, altitude e inclinacao)', caminho: ['terreno', 'paleta'], aplicarAoSoltar: true, somenteRetro: true, campos: [
-          { nome: 'escalaBioma', apresentacao: 'tamanho dos biomas (regioes desligadas)', unidade: 'm', tipo: 'float' },
           { nome: 'altitudeRocha', apresentacao: 'altitude da rocha', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'altitudeNeve', apresentacao: 'altitude da neve', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'inclinacaoRocha', apresentacao: 'inclinacao da rocha', percentual: true, tipo: 'float', min: 0, max: 1.5 },
-          { nome: 'variacaoCor', apresentacao: 'variacao de cor', percentual: true, tipo: 'float', min: 0, max: 0.3 },
         ],
       },
       {
@@ -228,87 +222,57 @@ export const ABAS: AbaDef[] = [
         titulo: 'bioma: campo aberto', caminho: ['biomas', 'lista', '0'], aplicarAoSoltar: true, somenteRetro: true, campos: [
           { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
           { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-          { nome: 'pinheiros', apresentacao: 'pinheiros (o resto: copa larga)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'grama', apresentacao: 'grama', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'moitas', apresentacao: 'moitas', percentual: true, tipo: 'float', min: 0, max: 4 },
         ],
       },
       {
         titulo: 'bioma: pinheiral', caminho: ['biomas', 'lista', '1'], aplicarAoSoltar: true, somenteRetro: true, campos: [
           { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
           { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-          { nome: 'pinheiros', apresentacao: 'pinheiros (o resto: copa larga)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'grama', apresentacao: 'grama', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'moitas', apresentacao: 'moitas', percentual: true, tipo: 'float', min: 0, max: 4 },
         ],
       },
       {
         titulo: 'bioma: bosque de outono', caminho: ['biomas', 'lista', '2'], aplicarAoSoltar: true, somenteRetro: true, campos: [
           { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
           { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-          { nome: 'pinheiros', apresentacao: 'pinheiros (o resto: copa larga)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'grama', apresentacao: 'grama', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'moitas', apresentacao: 'moitas', percentual: true, tipo: 'float', min: 0, max: 4 },
         ],
       },
       {
         titulo: 'bioma: deserto', caminho: ['biomas', 'lista', '3'], aplicarAoSoltar: true, somenteRetro: true, campos: [
           { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
           { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-          { nome: 'pinheiros', apresentacao: 'pinheiros (o resto: copa larga)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'grama', apresentacao: 'grama', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'moitas', apresentacao: 'moitas', percentual: true, tipo: 'float', min: 0, max: 4 },
         ],
       },
       {
         titulo: 'bioma: cerrado', caminho: ['biomas', 'lista', '4'], aplicarAoSoltar: true, somenteRetro: true, campos: [
           { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
           { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-          { nome: 'pinheiros', apresentacao: 'pinheiros (o resto: copa larga)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'grama', apresentacao: 'grama', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'moitas', apresentacao: 'moitas', percentual: true, tipo: 'float', min: 0, max: 4 },
         ],
       },
       {
         titulo: 'bioma: mata mista', caminho: ['biomas', 'lista', '5'], aplicarAoSoltar: true, somenteRetro: true, campos: [
           { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
           { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-          { nome: 'pinheiros', apresentacao: 'pinheiros (o resto: copa larga)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'grama', apresentacao: 'grama', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'moitas', apresentacao: 'moitas', percentual: true, tipo: 'float', min: 0, max: 4 },
         ],
       },
       {
         titulo: 'bioma: pinheiral nevado', caminho: ['biomas', 'lista', '6'], aplicarAoSoltar: true, somenteRetro: true, campos: [
           { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
           { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-          { nome: 'pinheiros', apresentacao: 'pinheiros (o resto: copa larga)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'grama', apresentacao: 'grama', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'moitas', apresentacao: 'moitas', percentual: true, tipo: 'float', min: 0, max: 4 },
-          { nome: 'neveCopa', apresentacao: 'neve nas copas', percentual: true, tipo: 'float', min: 0, max: 1 },
         ],
       },
       {
         titulo: 'folhas do outono', caminho: ['terreno', 'folhas'], somenteRetro: true, campos: [
           { nome: 'quantidade', apresentacao: 'quantidade (por roda)', unidade: 'por s', tipo: 'float', min: 0 },
-          { nome: 'velocidadeMinima', apresentacao: 'velocidade minima', unidade: 'km/h', tipo: 'float', min: 0 },
-          { nome: 'tamanho', apresentacao: 'tamanho', unidade: 'm', tipo: 'float', min: 0.02 },
-          { nome: 'corFoto', apresentacao: 'cor da foto (0% = cor do chao)', percentual: true, tipo: 'float', min: 0, max: 1 },
         ]
       },
       {
         titulo: 'neve e areia levantadas', caminho: ['terreno', 'neveAreia'], somenteRetro: true, campos: [
           { nome: 'quantidade', apresentacao: 'quantidade (por roda)', unidade: 'por s', tipo: 'float', min: 0 },
-          { nome: 'velocidadeMinima', apresentacao: 'velocidade minima', unidade: 'km/h', tipo: 'float', min: 0 },
-          { nome: 'drift', apresentacao: 'a mais no drift', percentual: true, tipo: 'float', min: 0 },
         ]
       },
       {
         titulo: 'grama levantada', caminho: ['terreno', 'gramaLevantada'], somenteRetro: true, campos: [
           { nome: 'quantidade', apresentacao: 'quantidade (por roda)', unidade: 'por s', tipo: 'float', min: 0 },
-          { nome: 'velocidadeMinima', apresentacao: 'velocidade minima', unidade: 'km/h', tipo: 'float', min: 0 },
-          { nome: 'tamanho', apresentacao: 'tamanho', unidade: 'm', tipo: 'float', min: 0.02 },
-          { nome: 'corFoto', apresentacao: 'cor da foto (0% = cor da grama)', percentual: true, tipo: 'float', min: 0, max: 1 },
         ]
       },
       {
@@ -317,7 +281,6 @@ export const ABAS: AbaDef[] = [
       },
       {
         titulo: 'superficie', caminho: ['terreno', 'superficie'], campos: [
-          { nome: 'offsetprofundidadegrama', apresentacao: 'afundamento da grama', tipo: 'float' },
         ],
         interruptores: [{ nome: 'particulas', rotulo: 'particulas ligadas' }],
       },
@@ -343,18 +306,12 @@ export const ABAS: AbaDef[] = [
         titulo: 'arvores', caminho: ['arvore', 'arvores'], campos: [
           { nome: 'quantidade', apresentacao: 'quantidade', tipo: 'uint' },
           { nome: 'alturaTronco', apresentacao: 'altura do tronco', unidade: 'm', tipo: 'float' },
-          { nome: 'alturaTroncoRand', apresentacao: 'variacao da altura', percentual: true, tipo: 'float' },
           { nome: 'raioTronco', apresentacao: 'raio do tronco', unidade: 'm', tipo: 'float' },
-          { nome: 'raioTroncoRand', apresentacao: 'variacao do raio', percentual: true, tipo: 'float' },
-          { nome: 'anguloRandMax', apresentacao: 'rotacao aleatoria maxima', unidade: 'graus', tipo: 'float' },
-          { nome: 'inclinacaoRandMax', apresentacao: 'inclinacao aleatoria maxima', tipo: 'float' },
-          { nome: 'afundamentoBase', apresentacao: 'afundamento da base', unidade: 'm', tipo: 'float' },
-          { nome: 'segmentosTronco', apresentacao: 'lados das copas', tipo: 'uint', estilo: 'lowpoly' },
           { nome: 'distanciaEstrada', apresentacao: 'distancia da estrada', unidade: 'm', tipo: 'float' },
         ]
       },
       {
-        titulo: 'regioes de mata', caminho: ['arvore', 'arvores'], campos: [
+        titulo: 'regioes de mata', caminho: ['arvore', 'arvores'], somenteLowPoly: true, campos: [
           { nome: 'tamanhoRegioes', apresentacao: 'tamanho das regioes', unidade: 'm', tipo: 'float', min: 50 },
           { nome: 'campoAberto', apresentacao: 'campo aberto', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'bordaRegioes', apresentacao: 'suavidade da borda', percentual: true, tipo: 'float', min: 0, max: 1 },
@@ -363,9 +320,6 @@ export const ABAS: AbaDef[] = [
       },
       {
         titulo: 'distancias de LOD', caminho: ['arvore', 'lod'], campos: [
-          { nome: 'lod1', apresentacao: 'fim do LOD 0 (completa)', apresentacaoRetro: 'fim do LOD 0 (hibrida)', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'lod2', apresentacao: 'fim do LOD 1 (3 segmentos)', apresentacaoRetro: 'fim do LOD 1 (cartao)', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'lod3', apresentacao: 'fim do LOD 2 (cone)', apresentacaoRetro: 'fim do LOD 2 (cartao)', unidade: 'm', tipo: 'float', min: 0 },
           { nome: 'maxima', apresentacao: 'distancia maxima', unidade: 'm', tipo: 'float', min: 0 },
         ]
       },
@@ -386,45 +340,21 @@ export const ABAS: AbaDef[] = [
         titulo: 'moitas', caminho: ['grama', 'moitas'], somenteRetro: true, campos: [
           { nome: 'quantidade', apresentacao: 'quantidade', unidade: 'por km²', tipo: 'uint' },
           { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float', min: 0.1 },
-          { nome: 'distanciaEstrada', apresentacao: 'distancia da estrada', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 10 },
-          { nome: 'corFoto', apresentacao: 'cor da foto (0% = tom da grama)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'brilho', apresentacao: 'brilho em relacao a grama', percentual: true, tipo: 'float', min: 0, max: 2 },
-          { nome: 'cartoes', apresentacao: 'cartoes (2 = cruz)', tipo: 'uint', min: 1, max: 8 },
-          { nome: 'porGrupo', apresentacao: 'ate quantas por grupo', tipo: 'uint', min: 1, max: 20 },
         ]
       },
       {
         titulo: 'grama em camadas', caminho: ['grama', 'camadas'], somenteRetro: true, campos: [
           { nome: 'camadas', apresentacao: 'camadas (0 = desligada)', tipo: 'uint', min: 0 },
           { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'espessuraFio', apresentacao: 'espessura do fio', unidade: 'm', tipo: 'float', min: 0.005 },
           { nome: 'densidade', apresentacao: 'densidade', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 2 },
-          { nome: 'brilho', apresentacao: 'brilho em relacao ao chao', percentual: true, tipo: 'float', min: 0, max: 2 },
-          { nome: 'vento', apresentacao: 'vento', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'camadasLonge', apresentacao: 'camadas no fim do alcance', tipo: 'uint', min: 1 },
-          { nome: 'distanciaCheia', apresentacao: 'todas as camadas ate', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'alturaMata', apresentacao: 'altura dentro da mata', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'larguraAparada', apresentacao: 'grama aparada na beira da pista', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'alturaAparada', apresentacao: 'altura da grama aparada', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'inclinacaoMax', apresentacao: 'encurta em encostas acima de', unidade: 'graus', tipo: 'float', min: 0, max: 89 },
           { nome: 'falhas', apresentacao: 'manchas de terra', percentual: true, tipo: 'float', min: 0, max: 0.95 },
-          { nome: 'tamanhoFalhas', apresentacao: 'tamanho das manchas de terra', unidade: 'm', tipo: 'float', min: 0.5 },
-          { nome: 'bordaFalhas', apresentacao: 'suavidade da borda das manchas', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'rastro', apresentacao: 'grama amassada levanta em (0 = sem rastro)', unidade: 's', tipo: 'float', min: 0 },
         ]
       },
       {
         titulo: 'grama alta', caminho: ['grama', 'gramaAlta'], somenteRetro: true, campos: [
           { nome: 'quantidade', apresentacao: 'quantidade', unidade: 'por km²', tipo: 'uint' },
           { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float', min: 0.05 },
-          { nome: 'distanciaEstrada', apresentacao: 'distancia da estrada', unidade: 'm', tipo: 'float', min: 0 },
-          { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 10 },
-          { nome: 'corFoto', apresentacao: 'cor da foto (0% = tom da grama)', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'brilho', apresentacao: 'brilho em relacao a grama', percentual: true, tipo: 'float', min: 0, max: 2 },
-          { nome: 'cartoes', apresentacao: 'cartoes (2 = cruz)', tipo: 'uint', min: 1, max: 8 },
-          { nome: 'porGrupo', apresentacao: 'ate quantos por grupo', tipo: 'uint', min: 1, max: 20 },
         ]
       },
     ]
@@ -469,7 +399,6 @@ export const ABAS: AbaDef[] = [
       {
         titulo: 'sol e estrelas', caminho: ['ceu', 'parametros'], campos: [
           { nome: 'solTamanho', apresentacao: 'tamanho do sol', tipo: 'float', min: 0.005, max: 0.15 },
-          { nome: 'solBrilho', apresentacao: 'brilho em volta do sol', tipo: 'float', min: 0, max: 3 },
         ],
         interruptores: [{ nome: 'estrelas', rotulo: 'estrelas a noite' }],
       },
@@ -512,10 +441,6 @@ export const ABAS: AbaDef[] = [
       },
       {
         titulo: 'chao', caminho: ['opcoes'], somenteRetro: true, campos: [
-          { nome: 'contrasteGramaPS2', apresentacao: 'detalhe da grama', percentual: true, tipo: 'float', min: 0, max: 1.5 },
-          { nome: 'corDetalheGramaPS2', apresentacao: 'cor do detalhe da grama', percentual: true, tipo: 'float', min: 0, max: 1 },
-          { nome: 'contrasteSuperficiesPS2', apresentacao: 'detalhe de pedra, neve, areia e terra', percentual: true, tipo: 'float', min: 0, max: 1.5 },
-          { nome: 'influenciaCorTerrenoTerraPS2', apresentacao: 'cor do terreno na terra de outono (0% = foto original)', percentual: true, tipo: 'float', min: 0, max: 1 },
         ]
       },
     ]
@@ -524,17 +449,6 @@ export const ABAS: AbaDef[] = [
     titulo: 'piloto config', secoes: [
       {
         titulo: 'parametros', caminho: ['pilotoAutomatico', 'parametros'], campos: [
-          { nome: 'lookaheadBase', apresentacao: 'antecipacao base', unidade: 'm', tipo: 'float' },
-          { nome: 'antecipacaoTempo', apresentacao: 'antecipacao por velocidade', unidade: 's', tipo: 'float' },
-          { nome: 'lookaheadForaPista', apresentacao: 'antecipacao fora da pista', unidade: 'm', tipo: 'float' },
-          { nome: 'kLead', apresentacao: 'ganho de antecipacao do volante', tipo: 'float' },
-          { nome: 'kYaw', apresentacao: 'ganho de correcao do yaw', tipo: 'float' },
-          { nome: 'fatorVelCurva', apresentacao: 'fator de velocidade na curva', percentual: true, tipo: 'float' },
-          { nome: 'fatorFreio', apresentacao: 'fator de freio', percentual: true, tipo: 'float' },
-          { nome: 'velMinCurvaKmh', apresentacao: 'velocidade minima na curva', unidade: 'km/h', tipo: 'float' },
-          { nome: 'fatorLinha', apresentacao: 'fator da linha de corrida', percentual: true, tipo: 'float' },
-          { nome: 'margemLinha', apresentacao: 'margem da linha de corrida', unidade: 'm', tipo: 'float' },
-          { nome: 'raioRefLinha', apresentacao: 'raio de referencia da linha', unidade: 'm', tipo: 'float' },
         ]
       },
       {
