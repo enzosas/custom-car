@@ -32,6 +32,35 @@ vec3 corHorizonte(vec3 d) {
     float g = (lh > 1e-4 && ls > 1e-4) ? pow(max(dot(h / lh, s / ls), 0.0), 6.0) : 0.0;
     return uFogColor + uSunGlow * (g * uSunGlowAmt);
 }
+// Faróis do carro (estilo retro, ver Farois.ts): dois feixes com posição relativa à câmera (como vRel), em forma de
+// leque: largo na horizontal, baixo na vertical, com o chão logo à frente do carro também iluminado. A intensidade já
+// vem multiplicada pela escuridão e por aceso/apagado (0 = desligados: nada é calculado).
+uniform vec3 uFarolPos[2];
+uniform vec3 uFarolFrente;     // para onde os faróis apontam (já um pouco para baixo)
+uniform vec3 uFarolDireita;
+uniform vec4 uFarolParam;      // x intensidade, y alcance (m), z tan da meia abertura horizontal, w tan da vertical
+uniform vec3 uFarolCor;
+vec3 luzFarois(vec3 p, vec3 n, float semNormal) {
+    if (uFarolParam.x <= 0.0) return vec3(0.0);
+    vec3 F = uFarolFrente, Rr = uFarolDireita, U = cross(F, Rr);
+    float s = 0.0;
+    for (int i = 0; i < 2; ++i) {
+        vec3 d = p - uFarolPos[i];
+        float f = dot(d, F);
+        if (f <= 0.05) continue;
+        float h = dot(d, Rr) / f / uFarolParam.z;
+        float v = dot(d, U) / f / uFarolParam.w;
+        if (v < 0.0) v *= 0.35;                            // para baixo o feixe abre mais: ilumina o chão logo à frente
+        float e = sqrt(h * h + v * v);
+        float cone = (1.0 - smoothstep(0.25, 1.0, e)) * (0.7 + 0.3 * (1.0 - smoothstep(0.0, 0.45, e)));   // borda suave, centro mais forte
+        float dist = length(d);
+        float x = dist / uFarolParam.y;
+        float queda = (1.0 - smoothstep(0.55, 1.0, x)) / (1.0 + 6.0 * x * x);
+        float lamb = mix(0.25 + 0.75 * clamp(dot(n, -d / max(dist, 1e-3)), 0.0, 1.0), 0.6, semNormal);
+        s += cone * queda * lamb;
+    }
+    return uFarolCor * (uFarolParam.x * 0.5 * s);
+}
 `;
 
 // Leitura do mapa de sombras do jogo: usada pelo shader principal e pelos materiais do three do carro .glb (ver
@@ -336,6 +365,7 @@ void main() {
     shadow *= 0.60;
 
     vec3 result = ambient + (1.0 - shadow) * (diffuse + specular);
+    result += albedo * luzFarois(vRel, normal, 0.0);
 #endif
 
     float distCam = length(vRel);
@@ -717,7 +747,7 @@ void main() {
         float lumCopa = dot(copa, vec3(0.30, 0.59, 0.11));
         copa = mix(copa, vec3(0.86, 0.89, 0.94) * (0.75 + 0.5 * lumCopa), vNeveCopa * smoothstep(0.04, 0.22, lumCopa));
     }
-    vec3 cor = copa * vTom * luz;
+    vec3 cor = copa * vTom * (luz + luzFarois(vRel, vec3(0.0, 1.0, 0.0), 1.0));
 
     float distCam = length(vRel);
     float fogFactor = clamp((distCam - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
@@ -802,6 +832,7 @@ void main() {
     float diff = max(dot(cima, lDir), 0.0);
     float sombra = (uShadowOn > 0.5 && diff > 0.0) ? calcularSombra(uLightSpaceCam * vec4(vRel, 1.0), cima, lDir) * 0.60 : 0.0;
     vec3 cor = uAmbient * uAmbientColor * albedo + (1.0 - sombra) * uDiffuse * diff * uLightColor * albedo;
+    cor += albedo * luzFarois(vRel, cima, 1.0);
 
     float distCam = length(vRel);
     float fogFactor = clamp((distCam - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
@@ -1007,6 +1038,7 @@ void main() {
     float diff = max(dot(normal, lDir), 0.0);
     float sombra = (uShadowOn > 0.5 && diff > 0.0) ? calcularSombra(uLightSpaceCam * vec4(vRel, 1.0), normal, lDir) * 0.60 : 0.0;
     vec3 cor = uAmbient * uAmbientColor * albedo + (1.0 - sombra) * uDiffuse * diff * uLightColor * albedo;
+    cor += albedo * luzFarois(vRel, normal, terra ? 0.0 : 0.5);
 
     float fogFactor = clamp((dist - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
     cor = mix(cor, corHorizonte(vRel / max(dist, 1e-4)), clamp(fogFactor * uNeblina, 0.0, 1.0));

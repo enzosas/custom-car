@@ -552,6 +552,7 @@ export class Jogo {
             this.carro.setWireframe(this.wireframe);
         }
         if (Entrada.teclaUmaVez('KeyR')) this.reposicionarCarro();
+        if (Entrada.teclaUmaVez('KeyL')) this.carro.farois.alternar();
         if (Entrada.teclaUmaVez('F9')) this.monitor.alternar();
 
         const { throttle, steer, handbrake, carregandoPulo } = this.controle.ler(this.veiculo, this.world.estrada, this.mouseSobreUI);
@@ -643,6 +644,9 @@ export class Jogo {
         mon.marca('camera/ceu');
 
         this.carro.atualizar();
+        // faróis: acendem conforme o sol baixa (só no estilo retro)
+        const escuro = 1 - THREE.MathUtils.smoothstep(this.atm.dirSol[1], -0.06, 0.2);
+        this.carro.atualizarFarois(this.renderizador.camera.position, escuro, this.config.opcoes.estiloPS2);
 
         const redesenharSombra = this.forcarSombra || this.quadroSombra === 0;
         this.quadroSombra = (this.quadroSombra + 1) % INTERVALO_SOMBRA;

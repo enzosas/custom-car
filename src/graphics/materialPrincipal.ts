@@ -39,6 +39,12 @@ export function criarUniformsCompartilhados() {
         uLightSpaceCam: { value: new THREE.Matrix4() },   // passe principal: luz * translação(câmera - origem da sombra)
         uLightSpaceRel: { value: new THREE.Matrix4() },   // passe de profundidade: luz * vista, relativa à origem
         uOrigemSombra: { value: new THREE.Vector3() },    // origem da sombra (valor em float32)
+        // faróis do carro (ver Farois.ts e luzFarois em shaders.ts): posições relativas à câmera
+        uFarolPos: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+        uFarolFrente: { value: new THREE.Vector3(0, 0, 1) },
+        uFarolDireita: { value: new THREE.Vector3(1, 0, 0) },
+        uFarolParam: { value: new THREE.Vector4(0, 60, 0.6, 0.18) },   // intensidade 0 = desligados
+        uFarolCor: { value: new THREE.Vector3(1, 0.95, 0.82) },
     };
 }
 

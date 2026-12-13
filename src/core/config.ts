@@ -163,6 +163,13 @@ export const GAME_CONFIG = {
         profundidadeMax: 7,      // m: o quanto a lataria pode afundar num ponto, somando todas as batidas
         velocidadeMinima: 10,    // km/h: batidas mais fracas que isso (na direção do obstáculo) não amassam
     },
+    /** faróis do carro (estilo retro): iluminam o chão, a grama e as árvores à frente; L acende e apaga */
+    farois: {
+        automatico: true,        // acendem sozinhos quando o sol baixa
+        intensidade: 3.0,        // força da luz no centro do feixe
+        alcance: 70,             // m: até onde a luz chega
+        abertura: 32,            // graus: meia abertura do feixe para os lados
+    },
     /** interruptores (liga/desliga) do painel; cada chave aqui vira uma linha de switch via `interruptores` em painelCampos.ts */
     opcoes: {
         rodasVisiveis: true,

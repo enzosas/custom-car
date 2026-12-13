@@ -7,6 +7,7 @@ import type { Veiculo } from './Veiculo';
 import type { Mat4 } from '@/graphics/Mat4';
 import { geometriaDe, subdividirMalha } from '@/graphics/Malha';
 import { detectarRodas } from './detectarRodas';
+import { Farois } from './Farois';
 import { ligarSombraDoJogo, criarUniformsAmassados, criarMaterialChassi, MAX_AMASSADOS, type UniformsCompartilhados } from '@/graphics/materialPrincipal';
 
 /** m: lado máximo dos triângulos do chassi vermelho (mais vértices para os amassados deformarem) */
@@ -120,6 +121,8 @@ export class CarroVisual {
     private readonly uAmassadosChassi = criarUniformsAmassados();    // carro vermelho: no espaço do chassi
     private readonly matChassi: THREE.ShaderMaterial;
     private reparosVistos = 0;
+    readonly farois: Farois;
+    private readonly caixaTmp = new THREE.Box3();
     /** cópias dos materiais das rodas do .glb (sem amassados), liberadas quando as rodas saem */
     private readonly materiaisRoda: THREE.Material[] = [];
 
@@ -144,6 +147,7 @@ export class CarroVisual {
         this.chassiProcedural.frustumCulled = false;
         this.chassiProcedural.matrixAutoUpdate = true;
         this.chassi.add(this.chassiProcedural);
+        this.farois = new Farois(uniforms, config);
 
         const geoRoda = geometriaDe(veiculo.gerarMalhaRoda());
         for (let i = 0; i < 4; ++i) {
@@ -253,6 +257,22 @@ export class CarroVisual {
                 this.aplicarMatriz(this.rodasProcedurais[i], m);
             }
         });
+    }
+
+    /** caixa do carro visível (o .glb ou o chassi vermelho) no espaço do chassi */
+    private caixaLocal(out: THREE.Box3): THREE.Box3 {
+        if (this.modeloAtual && !this.bboxOriginal.isEmpty()) {
+            this.modeloAtual.updateMatrix();
+            return out.copy(this.bboxOriginal).applyMatrix4(this.modeloAtual.matrix);
+        }
+        const g = this.chassiProcedural.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        return out.copy(g.boundingBox!);
+    }
+
+    /** faróis (ver Farois.ts); chamar depois de atualizar() */
+    atualizarFarois(camera: THREE.Vector3, escuro: number, ativo: boolean) {
+        this.farois.atualizar(this.chassi.matrix, this.caixaLocal(this.caixaTmp), camera, escuro, ativo);
     }
 
     dispose() {

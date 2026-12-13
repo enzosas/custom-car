@@ -11,6 +11,7 @@ interface Props {
 const TECLAS: [string, string][] = [
     ['Q', 'wireframe'],
     ['R', 'voltar para a pista'],
+    ['L', 'faróis'],
     ['SHIFT', 'agachar/pular'],
     ['ESPAÇO', 'freio de mão'],
     ['botão direito', 'câmara'],

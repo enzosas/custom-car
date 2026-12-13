@@ -165,6 +165,14 @@ export const ABAS: AbaDef[] = [
         ],
         interruptores: [{ nome: 'ligado', rotulo: 'amassados ligados (R conserta)' }],
       },
+      {
+        titulo: 'farois', caminho: ['farois'], somenteRetro: true, campos: [
+          { nome: 'intensidade', apresentacao: 'intensidade', tipo: 'float', min: 0 },
+          { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 1 },
+          { nome: 'abertura', apresentacao: 'abertura', unidade: 'graus', tipo: 'float', min: 1, max: 80 },
+        ],
+        interruptores: [{ nome: 'automatico', rotulo: 'acender ao escurecer (L liga e desliga)' }],
+      },
     ]
   },
   {
