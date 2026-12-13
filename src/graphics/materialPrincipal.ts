@@ -46,8 +46,16 @@ export type UniformsCompartilhados = ReturnType<typeof criarUniformsCompartilhad
  * próprio (ShadowMap.ts), que os materiais do three não conhecem: sem isto o carro .glb nunca fica sob a sombra das
  * árvores. A posição entra relativa à câmera, como no shader principal, e a sombra escurece só a luz direta do sol.
  */
-export function ligarSombraDoJogo(m: THREE.Material, u: UniformsCompartilhados) {
+export function ligarSombraDoJogo(m: THREE.Material, u: UniformsCompartilhados, amassados?: UniformsAmassados) {
     m.onBeforeCompile = (sh) => {
+        if (amassados) {
+            Object.assign(sh.uniforms, amassados);
+            sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', `#include <common>\n${glslAmassados}`)
+                .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+    vec3 amassadoLocal = aplicarAmassados(position, objectNormal);`)
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\n    transformed += amassadoLocal;');
+        }
         sh.uniforms.uShadowMap = u.uShadowMap;
         sh.uniforms.uShadowTexel = u.uShadowTexel;
         sh.uniforms.uShadowOn = u.uShadowOn;
@@ -73,9 +81,67 @@ ${glslSombra}`)
         }
     }`);
     };
-    m.customProgramCacheKey = () => 'sombraJogo';
+    m.customProgramCacheKey = () => (amassados ? 'sombraJogoAmassados' : 'sombraJogo');
     m.needsUpdate = true;
 }
+
+/** quantos amassados o shader do carro guarda ao mesmo tempo */
+export const MAX_AMASSADOS = 16;
+
+/** uniforms dos amassados do carro .glb (um conjunto por carro, compartilhado por todos os materiais dele) */
+export function criarUniformsAmassados() {
+    return {
+        uAmassN: { value: 0 },
+        /** xyz: centro do amassado no mundo (na borda da carroceria); w: profundidade (m) */
+        uAmassPos: { value: Array.from({ length: MAX_AMASSADOS }, () => new THREE.Vector4()) },
+        /** xyz: direção para dentro do carro (mundo); w: raio (m) */
+        uAmassDir: { value: Array.from({ length: MAX_AMASSADOS }, () => new THREE.Vector4()) },
+        uAmassUp: { value: new THREE.Vector3(0, 1, 0) },
+        uAmassMax: { value: 0.3 },
+    };
+}
+export type UniformsAmassados = ReturnType<typeof criarUniformsAmassados>;
+
+/**
+ * Amassados: cada batida empurra os vértices para dentro do carro, mais no centro e sumindo até o raio (forma de
+ * cosseno). A distância é medida no plano do carro (o tronco é vertical, então o amassado vai do chão ao teto). Os
+ * amassados se somam, até uAmassMax. A normal é inclinada pelo gradiente da deformação, para a luz mostrar o afundado.
+ */
+const glslAmassados = /* glsl */ `
+uniform int uAmassN;
+uniform vec4 uAmassPos[${MAX_AMASSADOS}];
+uniform vec4 uAmassDir[${MAX_AMASSADOS}];
+uniform vec3 uAmassUp;
+uniform float uAmassMax;
+vec3 aplicarAmassados(vec3 pos, inout vec3 nObj) {
+    if (uAmassN <= 0) return vec3(0.0);
+    mat3 M = mat3(modelMatrix);
+    vec3 wp = (modelMatrix * vec4(pos, 1.0)).xyz;
+    vec3 nW = normalize(transpose(inverse(M)) * nObj);
+    vec3 desl = vec3(0.0), grad = vec3(0.0);
+    for (int i = 0; i < ${MAX_AMASSADOS}; ++i) {
+        if (i >= uAmassN) break;
+        vec3 p = wp - uAmassPos[i].xyz;
+        p -= uAmassUp * dot(p, uAmassUp);
+        float r = length(p), R = uAmassDir[i].w;
+        if (r >= R) continue;
+        float t = r / R;
+        float f = 0.5 + 0.5 * cos(3.14159265 * t);
+        float df = -0.5 * 3.14159265 * sin(3.14159265 * t) / R;
+        vec3 d = uAmassDir[i].xyz;
+        desl += d * (uAmassPos[i].w * f);
+        // a normal só muda onde a superfície está de frente para a batida (dot(d, n) != 0)
+        grad += (p / max(r, 1e-4)) * (uAmassPos[i].w * df * dot(d, nW));
+    }
+    float L = length(desl);
+    if (L < 1e-5) return vec3(0.0);
+    if (L > uAmassMax) { float k = uAmassMax / L; desl *= k; grad *= k; }
+    grad -= nW * dot(grad, nW);
+    vec3 nW2 = normalize(nW - grad);
+    nObj = transpose(M) * nW2;
+    return inverse(M) * desl;
+}
+`;
 
 /** passa a atmosfera do frame (sol, cores, neblina) para os uniforms compartilhados */
 export function atualizarLuz(u: UniformsCompartilhados, a: Atmosfera) {
@@ -129,6 +195,18 @@ export function criarMaterialPrincipal(u: UniformsCompartilhados): THREE.ShaderM
         vertexColors: true,            // atributo `color` (aColor no C++)
         side: THREE.DoubleSide,        // glDisable(GL_CULL_FACE)
         uniforms: { ...u, uAlpha: { value: 1.0 } },
+    });
+}
+
+/** chassi do carro vermelho: o shader principal com os amassados (#define AMASSADO), em coordenadas do chassi */
+export function criarMaterialChassi(u: UniformsCompartilhados, amassados: UniformsAmassados): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+        vertexShader: vertexPrincipal,
+        fragmentShader: fragmentPrincipal,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        defines: { AMASSADO: '' },
+        uniforms: { ...u, uAlpha: { value: 1.0 }, uAmassN: amassados.uAmassN, uAmassPos: amassados.uAmassPos, uAmassDir: amassados.uAmassDir, uAmassMax: amassados.uAmassMax },
     });
 }
 

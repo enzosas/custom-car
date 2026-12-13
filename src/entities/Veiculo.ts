@@ -231,6 +231,15 @@ export class Veiculo {
     obstaculos: ObstaculosFn | null = null;
 
     /**
+     * batidas desde a última leitura (CarroVisual consome para amassar o .glb): ponto de contato na borda da carroceria
+     * e normal (do carro para o obstáculo), no referencial do carro (x = direita, z = frente, a partir do centro da
+     * física), e a velocidade perdida na direção do obstáculo, em m/s
+     */
+    readonly impactos: { x: number; z: number; nx: number; nz: number; vel: number }[] = [];
+    /** muda a cada reposicionamento (R): o visual conserta os amassados */
+    reparos = 0;
+
+    /**
      * Colisão com os troncos: o carro é um retângulo (largura x comprimento da carroceria) e cada tronco um círculo.
      * Onde se sobrepõem, o carro é empurrado para fora e perde a velocidade na direção do tronco (com um pouco de
      * quique); a velocidade ao longo do tronco fica, então uma batida de raspão só desvia.
@@ -265,6 +274,7 @@ export class Veiculo {
                 const wx = nx * rx + nz * fx, wz = nx * rz + nz * fz;
                 f.position = v3(f.position.x - wx * pen, f.position.y, f.position.z - wz * pen);
                 const vn = f.velocity.x * wx + f.velocity.z * wz;
+                if (vn > 0 && this.impactos.length < 32) this.impactos.push({ x: cx, z: cz, nx, nz, vel: vn });
                 if (vn > 0) {
                     const k = vn * (1 + quique);
                     f.velocity = v3(f.velocity.x - wx * k, f.velocity.y, f.velocity.z - wz * k);
@@ -735,6 +745,8 @@ export class Veiculo {
 
     reposicionarNaPista(posicaoLargada: V3, direcaoFrente: V3) {
         this.init();
+        this.reparos++;
+        this.impactos.length = 0;
         this.fisica.position = v3(posicaoLargada.x, posicaoLargada.y + this.rodas.radius, posicaoLargada.z);
         this.fisica.yawAngle = Math.atan2(direcaoFrente.x, direcaoFrente.z);
         this.modelMatrix = Mat4.translation(this.fisica.position).rotate(this.fisica.yawAngle, Y_AXIS);

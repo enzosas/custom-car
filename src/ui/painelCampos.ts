@@ -157,6 +157,14 @@ export const ABAS: AbaDef[] = [
           { nome: 'curso', apresentacao: 'curso da suspensao', unidade: 'm', tipo: 'float' },
         ]
       },
+      {
+        titulo: 'amassados', caminho: ['amassados'], campos: [
+          { nome: 'forca', apresentacao: 'forca do amassado', percentual: true, tipo: 'float', min: 0 },
+          { nome: 'profundidadeMax', apresentacao: 'profundidade maxima', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'velocidadeMinima', apresentacao: 'batida minima', unidade: 'km/h', tipo: 'float', min: 0 },
+        ],
+        interruptores: [{ nome: 'ligado', rotulo: 'amassados ligados (R conserta)' }],
+      },
     ]
   },
   {

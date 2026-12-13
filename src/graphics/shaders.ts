@@ -137,6 +137,13 @@ varying vec4 vSup;
 attribute vec3 colorPS2;           // a cor do vértice com a paleta do estilo PS2 (ver Paleta.ts)
 #endif
 uniform mat4 uLightSpaceCam;       // luz * translação(câmera - origem da sombra)
+#ifdef AMASSADO
+// amassados do carro vermelho, no espaço do próprio objeto (o chassi): mesma forma dos do .glb (ver glslAmassados)
+uniform int uAmassN;
+uniform vec4 uAmassPos[16];        // xyz centro, w profundidade
+uniform vec4 uAmassDir[16];        // xyz direção para dentro, w raio
+uniform float uAmassMax;
+#endif
 
 void main() {
     // modelViewMatrix já vem da CPU em dupla precisão (câmera e objeto subtraídos antes de virar float32)
@@ -144,7 +151,23 @@ void main() {
 #ifdef USE_INSTANCING
     mv = mv * instanceMatrix;
 #endif
-    vec4 mvPos = mv * vec4(position, 1.0);
+    vec3 pos = position;
+#ifdef AMASSADO
+    {
+        vec3 desl = vec3(0.0);
+        for (int i = 0; i < 16; ++i) {
+            if (i >= uAmassN) break;
+            vec2 p = position.xz - uAmassPos[i].xz;      // no plano do carro (o tronco é vertical)
+            float r = length(p), R = uAmassDir[i].w;
+            if (r >= R) continue;
+            desl += uAmassDir[i].xyz * (uAmassPos[i].w * (0.5 + 0.5 * cos(3.14159265 * r / R)));
+        }
+        float L = length(desl);
+        if (L > uAmassMax) desl *= uAmassMax / L;
+        pos += desl;
+    }
+#endif
+    vec4 mvPos = mv * vec4(pos, 1.0);
 
     // do espaço da vista de volta para os eixos do mundo, SEM somar a posição da câmera: R^T * v
     vRel = mvPos.xyz * mat3(viewMatrix);

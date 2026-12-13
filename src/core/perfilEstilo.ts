@@ -1,14 +1,14 @@
 // perfilEstilo.ts — "memória" das configurações de cada estilo gráfico (low poly e retro), como já existe para o carro
 // vermelho e o GLB: ao trocar de estilo, tudo que o painel mexe (terreno, árvores, grama, pista, céu, luz, câmera e os
 // ajustes do estilo) é guardado no estilo que sai, e o estilo que entra devolve o que tinha. Ficam FORA do perfil:
-//  - o carro (já tem os perfis dele, trocados com a tecla X) e o piloto automático;
+//  - o carro (já tem os perfis dele, trocados com a tecla X), os amassados e o piloto automático;
 //  - `opcoes.estiloPS2` (é a própria escolha) e `opcoes.rodasVisiveis` (é do carro, vale para os dois estilos).
 import type { GAME_CONFIG } from './config';
 
 type Config = typeof GAME_CONFIG;
 type Registro = Record<string, unknown>;
 
-const FORA_DO_PERFIL = { raiz: ['carro', 'pilotoAutomaticoOn'], opcoes: ['estiloPS2', 'rodasVisiveis'] };
+const FORA_DO_PERFIL = { raiz: ['carro', 'pilotoAutomaticoOn', 'amassados'], opcoes: ['estiloPS2', 'rodasVisiveis'] };
 
 /** cópia independente das configurações que pertencem ao estilo gráfico */
 export function tirarPerfilEstilo(cfg: Config): Registro {

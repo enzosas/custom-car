@@ -89,6 +89,13 @@ export const GAME_CONFIG = {
     pilotoAutomaticoOn: false,
     // o jogo sempre come a no carro vermelho; o Jogo troca para o perfil GLB com a tecla X
     carro: structuredClone(PERFIL_CARRO_VERMELHO) as PerfilCarro,
+    /** amassados no carro (vermelho e .glb) quando ele bate (vale para os dois estilos; fica fora da memória de cada estilo) */
+    amassados: {
+        ligado: true,
+        forca: 1.0,              // multiplica a profundidade de cada amassado
+        profundidadeMax: 0.3,    // m: o quanto a lataria pode afundar num ponto, somando todas as batidas
+        velocidadeMinima: 10,    // km/h: batidas mais fracas que isso (na direção do obstáculo) não amassam
+    },
     /** interruptores (liga/desliga) do painel; cada chave aqui vira uma linha de switch via `interruptores` em painelCampos.ts */
     opcoes: {
         rodasVisiveis: true,

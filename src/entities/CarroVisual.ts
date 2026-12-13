@@ -5,9 +5,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GAME_CONFIG } from '@/core/config';
 import type { Veiculo } from './Veiculo';
 import type { Mat4 } from '@/graphics/Mat4';
-import { geometriaDe } from '@/graphics/Malha';
+import { geometriaDe, subdividirMalha } from '@/graphics/Malha';
 import { detectarRodas } from './detectarRodas';
-import { ligarSombraDoJogo, type UniformsCompartilhados } from '@/graphics/materialPrincipal';
+import { ligarSombraDoJogo, criarUniformsAmassados, criarMaterialChassi, MAX_AMASSADOS, type UniformsCompartilhados } from '@/graphics/materialPrincipal';
+
+/** m: lado máximo dos triângulos do chassi vermelho (mais vértices para os amassados deformarem) */
+const TAMANHO_SUBDIVISAO_CHASSI = 0.12;
 
 const ROT_RODA_GLB = new THREE.Matrix4().makeRotationZ(-Math.PI / 2);
 const OFFSET_BASE_MODELO_Y = -0.38;   // m
@@ -109,6 +112,16 @@ export class CarroVisual {
 
     // temporários reutilizados a cada frame (evita alocar no loop)
     private readonly tmpEscala = new THREE.Vector3();
+    private readonly tmpV = new THREE.Vector3();
+
+    /** amassados do .glb, no referencial do chassi (x = direita, z = frente): centro na borda, direção para dentro */
+    private amassados: { x: number; z: number; dx: number; dz: number; prof: number; raio: number }[] = [];
+    private readonly uAmassados = criarUniformsAmassados();          // .glb: no mundo
+    private readonly uAmassadosChassi = criarUniformsAmassados();    // carro vermelho: no espaço do chassi
+    private readonly matChassi: THREE.ShaderMaterial;
+    private reparosVistos = 0;
+    /** cópias dos materiais das rodas do .glb (sem amassados), liberadas quando as rodas saem */
+    private readonly materiaisRoda: THREE.Material[] = [];
 
     constructor(
         scene: THREE.Scene,
@@ -126,7 +139,8 @@ export class CarroVisual {
         this.rodasGLBGroup.matrixAutoUpdate = false;
         scene.add(this.rodasGLBGroup);
 
-        this.chassiProcedural = new THREE.Mesh(geometriaDe(veiculo.gerarMalhaChassi()), material);
+        this.matChassi = criarMaterialChassi(uniforms, this.uAmassadosChassi);
+        this.chassiProcedural = new THREE.Mesh(this.geometriaChassi(), this.matChassi);
         this.chassiProcedural.frustumCulled = false;
         this.chassiProcedural.matrixAutoUpdate = true;
         this.chassi.add(this.chassiProcedural);
@@ -180,13 +194,15 @@ export class CarroVisual {
         this.atualizarVisibilidadeRodas();
 
         this.chassiProcedural.geometry.dispose();
-        this.chassiProcedural.geometry = geometriaDe(this.veiculo.gerarMalhaChassi());
+        this.chassiProcedural.geometry = this.geometriaChassi();
         this.chassi.add(this.chassiProcedural);
+        this.amassados = [];
     }
 
     /** liga/desliga o wireframe também nos materiais do modelo .glb (os procedurais seguem o material do jogo) */
     setWireframe(ativo: boolean) {
         this.wireframe = ativo;
+        this.matChassi.wireframe = ativo;
         this.aplicarWireframe();
     }
 
@@ -209,7 +225,7 @@ export class CarroVisual {
             this.ajustarModeloAoCarro();
         } else {
             this.chassiProcedural.geometry.dispose();
-            this.chassiProcedural.geometry = geometriaDe(this.veiculo.gerarMalhaChassi());
+            this.chassiProcedural.geometry = this.geometriaChassi();
         }
         this.reconstruirRodas();
     }
@@ -225,6 +241,7 @@ export class CarroVisual {
         }
 
         this.aplicarMatriz(this.chassi, this.veiculo.matrizChassi());
+        this.atualizarAmassados();
 
         this.veiculo.matrizesRodas().forEach((m, i) => {
             const wrapper = this.rodasGLB[i];
@@ -240,8 +257,69 @@ export class CarroVisual {
 
     dispose() {
         this.descartado = true;
+        this.matChassi.dispose();
         if (this.modeloGLBCache) liberarModelo(this.modeloGLBCache);
         this.modeloGLBCache = null;
+    }
+
+    // ---------- amassados ----------
+
+    /** malha do chassi vermelho, subdividida para os amassados */
+    private geometriaChassi() {
+        return geometriaDe(subdividirMalha(this.veiculo.gerarMalhaChassi(), TAMANHO_SUBDIVISAO_CHASSI));
+    }
+
+    /** consome as batidas da física, guarda os amassados e passa para o shader na pose atual do chassi */
+    private atualizarAmassados() {
+        const cfg = this.config.amassados, imp = this.veiculo.impactos;
+        if (this.veiculo.reparos !== this.reparosVistos) { this.reparosVistos = this.veiculo.reparos; this.amassados = []; }
+        const ativo = cfg.ligado;
+        if (!ativo) this.amassados = [];
+        if (ativo) {
+            const offZ = this.config.carro.dimensoes.offsetchassi ?? 0;
+            const vMin = Math.max(0, cfg.velocidadeMinima) / 3.6;
+            for (const b of imp) {
+                if (b.vel <= vMin) continue;
+                const v = b.vel - vMin;
+                const prof = Math.max(0, cfg.forca) * 0.012 * v;
+                if (prof < 0.005) continue;
+                const raio = Math.min(1.2, 0.4 + 0.025 * b.vel);
+                const x = b.x, z = b.z - offZ;
+                // batida perto de um amassado que já existe afunda o mesmo amassado
+                const perto = this.amassados.find((a) => Math.hypot(a.x - x, a.z - z) < 0.35 * Math.max(a.raio, raio));
+                if (perto) { perto.prof += prof; perto.raio = Math.max(perto.raio, raio); continue; }
+                if (this.amassados.length >= MAX_AMASSADOS) {
+                    // sem espaço: o mais raso dá lugar ao novo
+                    let k = 0;
+                    for (let i = 1; i < this.amassados.length; ++i) if (this.amassados[i].prof < this.amassados[k].prof) k = i;
+                    this.amassados.splice(k, 1);
+                }
+                this.amassados.push({ x, z, dx: -b.nx, dz: -b.nz, prof, raio });
+            }
+        }
+        imp.length = 0;
+
+        // carro vermelho: os amassados já estão no espaço do chassi
+        const uc = this.uAmassadosChassi;
+        uc.uAmassN.value = this.modeloAtual ? 0 : this.amassados.length;
+        uc.uAmassMax.value = Math.max(0, cfg.profundidadeMax);
+        this.amassados.forEach((a, i) => {
+            uc.uAmassPos.value[i].set(a.x, 0, a.z, a.prof);
+            uc.uAmassDir.value[i].set(a.dx, 0, a.dz, a.raio);
+        });
+
+        const u = this.uAmassados;
+        u.uAmassN.value = this.modeloAtual ? this.amassados.length : 0;
+        u.uAmassMax.value = Math.max(0, cfg.profundidadeMax);
+        if (!this.modeloAtual || !this.amassados.length) return;
+        const m = this.chassi.matrix;
+        u.uAmassUp.value.set(0, 1, 0).transformDirection(m);
+        this.amassados.forEach((a, i) => {
+            this.tmpV.set(a.x, 0, a.z).applyMatrix4(m);
+            u.uAmassPos.value[i].set(this.tmpV.x, this.tmpV.y, this.tmpV.z, a.prof);
+            this.tmpV.set(a.dx, 0, a.dz).transformDirection(m);
+            u.uAmassDir.value[i].set(this.tmpV.x, this.tmpV.y, this.tmpV.z, a.raio);
+        });
     }
 
     // ---------- internos ----------
@@ -264,6 +342,8 @@ export class CarroVisual {
 
     private limparRodasGLB() {
         while (this.rodasGLBGroup.children.length > 0) this.rodasGLBGroup.remove(this.rodasGLBGroup.children[0]);
+        for (const m of this.materiaisRoda) { this.materiaisPhong.delete(m as THREE.MeshPhongMaterial); m.dispose(); }
+        this.materiaisRoda.length = 0;
         this.rodasGLB = [null, null, null, null];
         this.raiosOriginaisGLB = [1, 1, 1, 1];
         this.largurasOriginaisGLB = [0, 0, 0, 0];
@@ -273,6 +353,7 @@ export class CarroVisual {
     private aplicarModelo(modelo: THREE.Object3D) {
         this.limparChassi();
         this.limparRodasGLB();
+        this.amassados = [];
 
         modelo.position.set(0, 0, 0);
         modelo.rotation.set(0, 0, 0);
@@ -346,7 +427,7 @@ export class CarroVisual {
             const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
             for (const m of mats) {
                 if ((m as THREE.MeshPhongMaterial).isMeshPhongMaterial) this.materiaisPhong.add(m as THREE.MeshPhongMaterial);
-                if (!cruas.has(m)) { cruas.add(m); usarCoresCruas(m); ligarSombraDoJogo(m, this.uniforms); }
+                if (!cruas.has(m)) { cruas.add(m); usarCoresCruas(m); ligarSombraDoJogo(m, this.uniforms, this.uAmassados); }
             }
         });
     }
@@ -406,6 +487,20 @@ export class CarroVisual {
         box.getCenter(centro);
         r.position.copy(centro).negate();
         r.updateMatrixWorld(true);
+
+        // a roda não amassa: os materiais dela (que podem ser os mesmos da carroceria) viram cópias só com a sombra
+        r.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            const copiar = (mat: THREE.Material) => {
+                const c = mat.clone();
+                this.materiaisRoda.push(c);
+                ligarSombraDoJogo(c, this.uniforms);
+                if ((c as THREE.MeshPhongMaterial).isMeshPhongMaterial) this.materiaisPhong.add(c as THREE.MeshPhongMaterial);
+                return c;
+            };
+            mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copiar) : copiar(mesh.material);
+        });
 
         this.rodasGLBGroup.add(wrapper);
         this.rodasGLB[indice] = wrapper;
