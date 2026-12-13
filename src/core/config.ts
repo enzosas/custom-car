@@ -365,7 +365,17 @@ export const GAME_CONFIG = {
             fatorLinha: 0.5,
             margemLinha: 1.2,        // m
             raioRefLinha: 60.0,      // m
-        }
+        },
+        /** modo drift do piloto: faz as curvas de lado, regulando a aderência com o freio de mão */
+        drift: {
+            ligado: false,
+            angulo: 40,              // graus: ângulo de derrapagem buscado no meio das curvas
+            fatorVel: 0.9,           // fração da velocidade máxima que a curva aguenta de lado
+            aderencia: 0.4,          // aderência média planejada no meio do drift, entre a do freio de mão (0) e a lateral (1): menor = curvas mais lentas e mais de lado
+            antecipacao: 0.6,        // s: quanto antes da curva o carro começa a virar de lado
+            linhaOtima: true,        // segue o traçado de curvatura mínima (abre, toca o lado de dentro, abre) em vez do eixo
+            usoPista: 0.75,           // fração da largura útil da pista que a linha ótima pode usar
+        },
     }
 };
 /**

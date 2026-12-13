@@ -465,6 +465,19 @@ export const ABAS: AbaDef[] = [
           { nome: 'raioRefLinha', apresentacao: 'raio de referencia da linha', unidade: 'm', tipo: 'float' },
         ]
       },
+      {
+        titulo: 'modo drift', caminho: ['pilotoAutomatico', 'drift'], campos: [
+          { nome: 'angulo', apresentacao: 'angulo do drift', unidade: 'graus', tipo: 'float', min: 0, max: 80 },
+          { nome: 'fatorVel', apresentacao: 'velocidade nas curvas', percentual: true, tipo: 'float', min: 0.1, max: 1.5 },
+          { nome: 'aderencia', apresentacao: 'aderencia no drift (0% = freio de mao)', percentual: true, tipo: 'float', min: 0, max: 1 },
+          { nome: 'antecipacao', apresentacao: 'antecipacao da entrada', unidade: 's', tipo: 'float', min: 0 },
+          { nome: 'usoPista', apresentacao: 'largura usada pela linha otima', percentual: true, tipo: 'float', min: 0, max: 1 },
+        ],
+        interruptores: [
+          { nome: 'ligado', rotulo: 'modo drift (faz as curvas de lado)' },
+          { nome: 'linhaOtima', rotulo: 'linha otima (abre, toca a parte de dentro, abre)' },
+        ],
+      },
     ]
   },
 ];

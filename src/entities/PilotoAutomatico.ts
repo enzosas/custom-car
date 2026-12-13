@@ -80,6 +80,9 @@ export class PilotoAutomatico {
         this.ultimoTempo = agora;
         this.temTempo = true;
 
+        const cD = this.config.pilotoAutomatico.drift;
+        const drift = !!cD?.ligado;
+
         // conversão para a base do algoritmo (ver o topo do arquivo)
         const K = UNIDADE_ANTIGA;
         const porFrame = (kmh: number) => kmh / 3.6 * K / 60;         // km/h -> unidades antigas por frame
@@ -87,7 +90,8 @@ export class PilotoAutomatico {
         const velGiroTotal = FIS.velGiroTotal * K / 60;               // m/s -> unidades antigas por frame
         const frenagem = fis.frenagem * K / 3600;                      // m/s² -> unidades antigas por frame²
         const velMinCurva = porFrame(pConf.velMinCurvaKmh);
-        const lookaheadPorVel = pConf.antecipacaoTempo * 60;           // s -> frames: lookahead = base + vel * frames
+        // no drift a velocidade responde mais devagar ao rumo (pouca aderência): o ponto mirado fica mais à frente
+        const lookaheadPorVel = (pConf.antecipacaoTempo + (drift ? 0.35 : 0)) * 60;   // s -> frames
         const lookaheadBase = pConf.lookaheadBase * K, lookaheadForaPista = pConf.lookaheadForaPista * K;
         const margemLinha = pConf.margemLinha * K, raioRefLinha = pConf.raioRefLinha * K;
 
@@ -98,7 +102,10 @@ export class PilotoAutomatico {
         const yaw = veiculo.getYawAngle();
 
         const omegaMax = Math.max(1e-4, radians(fis.giroGrausS) / 60);  // rad por frame
-        const grip = Math.max(1e-4, gripDeAderencia(fis.aderenciaLateral));
+        let grip = Math.max(1e-4, gripDeAderencia(fis.aderenciaLateral));
+        // modo drift: a aderência média planejada para o meio das curvas (entre a do freio de mão e a lateral)
+        const gripFreio = Math.max(1e-4, gripDeAderencia(fis.aderenciaFreioMao));
+        const gripDrift = drift ? gripFreio + (grip - gripFreio) * clamp(cD.aderencia, 0, 1) : grip;
 
         // estimativa do esterçamento real (a interpolação do volante cria atraso)
         if (this.temYawAnterior) {
@@ -134,11 +141,23 @@ export class PilotoAutomatico {
         let phiV = yaw;
         if (speed > 1e-4) phiV = yaw + w * angulo(Math.atan2(vel.x, vel.y) - yaw);
 
-        const lookahead = foraDaPista ? lookaheadForaPista : (lookaheadBase + speed * lookaheadPorVel);
-        let alvo = pontoAFrente(curva, seg, tSeg, lookahead);
+        // modo drift com linha ótima: o carro segue um traçado de curvatura mínima dentro da pista (abre na entrada,
+        // toca o lado de dentro no meio da curva e abre de novo na saída) em vez do eixo; ver otimizarLinha no fim
+        // no modo drift, fora do asfalto o carro não para de acelerar: volta para a pista numa entrada suave, mirando
+        // bem à frente (quanto mais longe do eixo, mais à frente), com a velocidade limitada só pela curva da volta
+        const recuperar = drift && foraDaPista;
+        const usarLinha = drift && cD.linhaOtima !== false;
+        const linha = usarLinha
+            ? this.otimizarLinha(curva, jan.inicio, seg, Math.max(0, meiaLargura - margemLinha - 0.6 * K) * clamp(cD.usoPista ?? 0.75, 0, 1))
+            : curva;
+
+        const lookahead = recuperar
+            ? Math.max(lookaheadForaPista, lookaheadBase + speed * lookaheadPorVel) + proj.d * K
+            : foraDaPista ? lookaheadForaPista : (lookaheadBase + speed * lookaheadPorVel);
+        let alvo = pontoAFrente(linha, seg, tSeg, lookahead);
 
         // deslocamento do alvo para o lado de dentro da curva (traçado)
-        if (pConf.fatorLinha > 0 && !foraDaPista) {
+        if (pConf.fatorLinha > 0 && !foraDaPista && !usarLinha) {
             const d = 150;
             const pm = pontoAFrente(curva, seg, tSeg, Math.max(lookahead - d, 1));
             const pp = pontoAFrente(curva, seg, tSeg, lookahead + d);
@@ -165,6 +184,25 @@ export class PilotoAutomatico {
         const sn = Math.cos(eV) >= 0 ? Math.sin(eV) : (eV >= 0 ? 1 : -1);
 
         const dphi = 2 * sn * Math.max(speed, 1) / L;
+
+        // modo drift (ver o comentário no fim do arquivo): perto das curvas, puxa o freio de mão quando a aderência
+        // atual faria o carro virar "de frente" demais, e o ângulo de deslize sai da aderência que o carro tem AGORA
+        if (drift) {
+            const sPrev = Math.max(4 * K, speed * 60 * Math.max(0, cD.antecipacao));
+            const iPrev = Math.min(n - 2, seg + Math.round(sPrev / (PASSO * K)));
+            const kap = Math.max(Math.abs(curvaturaComSinal(curva, iPrev, 5)), Math.abs(curvaturaComSinal(curva, Math.min(n - 2, seg + 2), 5))) * K;
+            const emCurva = smooth(1 / 700, 1 / 300, kap);
+            this.forcaDrift += (emCurva - this.forcaDrift) * clamp(dt60 / 15, 0, 1);
+            const betaQuer = radians(clamp(cD.angulo, 0, 80)) * this.forcaDrift;
+            const atual = veiculo.fisica.currentGrip;
+            let freio = false;
+            if ((!foraDaPista || recuperar) && betaQuer > radians(8) && speed * 6 > 8 && Math.abs(dphi) > 1e-4) {
+                const gQuer = 2 * Math.abs(dphi) / Math.max(0.2, Math.sin(2 * Math.min(betaQuer, Math.PI / 4)));
+                freio = atual > gQuer * 1.03;
+            }
+            saida.handbrake = freio;
+            grip = freio ? gripFreio : Math.max(1e-4, atual);
+        }
         const x = clamp(2 * dphi / grip, -0.95, 0.95);
         const beta = 0.5 * Math.asin(x);
 
@@ -186,16 +224,84 @@ export class PilotoAutomatico {
         let vAlvo = velMax;
         let acum = 0;
         for (let i = seg; i < n - 1 && acum <= distMax; ++i) {
-            const kappa = curvatura(curva, i);
-            let vc = pConf.fatorVelCurva * (grip * 0.5) / Math.max(kappa, 1e-5);
+            // com a linha ótima a curva fica mais aberta, mas o carro de lado não a segue com perfeição: a velocidade sai
+            // de uma mistura das duas curvaturas (só pela linha ele chega rápido demais e escapa nos S)
+            const kappa = usarLinha ? curvatura(curva, i) * 0.8 + curvatura(linha, i) * 0.2 : curvatura(curva, i);
+            let vc = (drift ? cD.fatorVel * gripDrift : pConf.fatorVelCurva * grip) * 0.5 / Math.max(kappa, 1e-5);
             vc = Math.max(vc, velMinCurva);
             vAlvo = Math.min(vAlvo, Math.sqrt(vc * vc + 2 * aFreio * acum));
-            acum += len2(sub(xz(curva[i + 1]), xz(curva[i])));
+            acum += len2(sub(xz(linha[i + 1]), xz(linha[i])));
         }
-        if (foraDaPista) vAlvo = Math.min(vAlvo, 3);
+        if (recuperar) {
+            // a volta é uma curva de raio L / (2 sen eV): a velocidade é a que ela aguenta de lado
+            const kVolta = Math.abs(dphi) / Math.max(speed, 1);
+            vAlvo = Math.min(vAlvo, Math.max(velMinCurva, cD.fatorVel * gripDrift * 0.5 / Math.max(kVolta, 1e-5)));
+        } else if (foraDaPista) vAlvo = Math.min(vAlvo, 3);
 
         const err = vAlvo - speed;
         saida.throttle = err > -0.15 ? 1 : Math.max((err + 0.15) * 4, -1);
         return saida;
     }
+
+    /** modo drift: 0 na reta, 1 dentro das curvas (suavizado) */
+    private forcaDrift = 0;
+
+    /** deslocamento lateral da linha ótima em cada ponto da pista (índice global), guardado de um quadro para o outro */
+    private desvioLinha = new Map<number, number>();
+
+    /**
+     * Linha ótima (curvatura mínima) na janela: cada ponto anda só na normal da pista, até `limite` do eixo, e é
+     * puxado para onde a quarta diferença da linha zera (o mínimo da soma das curvaturas ao quadrado). Gauss-Seidel em
+     * algumas escalas (passos de 8, 4, 2 e 1 ponto, com 4 m entre pontos), começando do resultado do quadro anterior, então converge em
+     * poucos quadros e depois só acompanha a pista nova que entra na janela. Os pontos atrás do carro ficam parados.
+     */
+    private otimizarLinha(curva: { x: number; z: number }[], inicio: number, seg: number, limite: number): { x: number; z: number }[] {
+        const n = curva.length;
+        const nx = new Float64Array(n), nz = new Float64Array(n), e = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+            const a = curva[Math.max(i - 1, 0)], b = curva[Math.min(i + 1, n - 1)];
+            const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1;
+            nx[i] = -tz / l; nz[i] = tx / l;
+            e[i] = clamp(this.desvioLinha.get(inicio + i) ?? 0, -limite, limite);
+        }
+        const lx = (i: number) => curva[i].x + e[i] * nx[i];
+        const lz = (i: number) => curva[i].z + e[i] * nz[i];
+        const primeiro = Math.max(seg, 0);
+        for (const s of [8, 4, 2, 1]) {
+            for (let it = 0; it < 2; it++) {
+                for (let i = Math.max(primeiro + 1, 2 * s); i < n - 2 * s; i++) {
+                    const tx = (4 * (lx(i - s) + lx(i + s)) - (lx(i - 2 * s) + lx(i + 2 * s))) / 6;
+                    const tz = (4 * (lz(i - s) + lz(i + s)) - (lz(i - 2 * s) + lz(i + 2 * s))) / 6;
+                    e[i] = clamp((tx - curva[i].x) * nx[i] + (tz - curva[i].z) * nz[i], -limite, limite);
+                }
+            }
+        }
+        const novo = new Map<number, number>();
+        const linha = new Array<{ x: number; z: number }>(n);
+        for (let i = 0; i < n; i++) {
+            novo.set(inicio + i, e[i]);
+            linha[i] = { x: lx(i), z: lz(i) };
+        }
+        this.desvioLinha = novo;
+        return linha;
+    }
+}
+
+// Modo drift. Na física do jogo o volante gira o carro direto e a aderência lateral puxa a velocidade para onde o carro
+// aponta (o deslize cai como e^(-k t)). Com o carro apontando um ângulo beta para dentro da curva, a direção da
+// velocidade gira a  w = (k/2) sen(2 beta). O piloto normal já usa isso para escolher beta; no modo drift, para fazer
+// a curva com o beta grande da config, a aderência k tem que ser BAIXA: o piloto a regula com o freio de mão (que
+// derruba k na hora; soltando, ela volta aos poucos), puxando sempre que a aderência atual passa da que daria o ângulo
+// pedido (k = 2w / sen(2 beta)). A velocidade de cada curva é a que ela aguenta com a aderência média do drift.
+
+const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/** curvatura com sinal (por unidade) no ponto i: positiva quando a pista vira para o lado em que atan2(x, z) cresce */
+function curvaturaComSinal(curva: { x: number; z: number }[], i: number, k: number): number {
+    const n = curva.length;
+    const p0 = curva[Math.max(i - k, 0)], p1 = curva[i], p2 = curva[Math.min(i + k, n - 1)];
+    const ax = p1.x - p0.x, az = p1.z - p0.z, bx = p2.x - p1.x, bz = p2.z - p1.z;
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < 1e-3 || lb < 1e-3) return 0;
+    return Math.atan2(az * bx - ax * bz, ax * bx + az * bz) / (0.5 * (la + lb));
 }
