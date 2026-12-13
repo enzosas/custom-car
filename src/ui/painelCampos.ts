@@ -363,7 +363,8 @@ export const ABAS: AbaDef[] = [
     titulo: 'estrada config', secoes: [
       {
         titulo: 'estrada', caminho: ['estrada', 'estrada'], aplicarAoSoltar: true, campos: [
-          { nome: 'largura', apresentacao: 'largura', unidade: 'm', tipo: 'float' },
+          { nome: 'faixas', apresentacao: 'quantidade de faixas', unidade: 'faixas', tipo: 'uint', min: 1 },
+          { nome: 'larguraFaixa', apresentacao: 'largura da faixa', unidade: 'm', tipo: 'float', min: 0.5 },
           { nome: 'anguloCurva', apresentacao: 'angulo da curva', unidade: 'graus', tipo: 'float', min: 0, max: 85 },
           { nome: 'comprimentoCurva', apresentacao: 'comprimento da curva', unidade: 'm', tipo: 'float' },
           { nome: 'seguirVales', apresentacao: 'seguir os vales (0 = desligado)', unidade: 'x', tipo: 'float', min: 0, max: 4 },

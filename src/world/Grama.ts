@@ -1,6 +1,6 @@
 // Grama.ts — port de Grama.h: tufos de grama (3 cones inclinados) instanciados sobre o terreno.
 
-import { GAME_CONFIG } from '@/core/config';
+import { GAME_CONFIG, larguraPista } from '@/core/config';
 import { amostrarGrade, type Terreno, type AtributosChunk } from './Terreno';
 import type { Estrada } from './Estrada';
 import { Mt19937, uniformReal } from '@/core/Random';
@@ -98,7 +98,7 @@ export class Grama {
         const tentativas = Math.round(this.config.grama.grama.quantidade * (tam * tam) / AREA_REF);
         const rng = new Mt19937(sementeChunk(this.seed, cx, cz, 0x6a3d));
 
-        const meiaLarguraPista = this.config.estrada.estrada.largura * 0.5;
+        const meiaLarguraPista = larguraPista(this.config.estrada.estrada) * 0.5;
         const distMinimaPista = meiaLarguraPista + this.config.grama.grama.distanciaEstrada;
 
         const pos: number[] = [], mats: number[] = [], cores: number[] = [];

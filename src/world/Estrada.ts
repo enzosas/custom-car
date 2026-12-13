@@ -18,7 +18,7 @@
 // onde a borda do asfalto cruza as arestas da grade (compartilhados pelos dois lados). Não há nada por baixo do
 // asfalto, então não há z-fighting nem degrau, e a física lê só a função de altura do terreno.
 
-import { GAME_CONFIG } from '@/core/config';
+import { GAME_CONFIG, larguraPista } from '@/core/config';
 import type { Terreno, Vec3 } from './Terreno';
 import { PerlinNoise2D } from './Ruido';
 import type { Malha } from '@/graphics/Malha';
@@ -32,6 +32,14 @@ const POR_LOTE = 32;
 /** teto do desvio de rumo; abaixo de 90° para garantir que a pista sempre avança em z */
 const MAX_ANGULO = 85;
 const MAX_PONTOS = 600000;
+/** marcações: até quantos pontos à frente (VISAO_PONTOS * PASSO m) quem dirige precisa enxergar para a divisória ser
+ *  tracejada do seu lado, e quantos pontos cada trecho sem visão é alargado para cada lado (trechos de no mínimo ~70 m) */
+const VISAO_PONTOS = 28;
+const DILATA_VISAO = 9;
+/** pontos: tracejado mais curto que isso entre dois trechos contínuos vira contínuo */
+const VAO_MIN_VISAO = 12;
+/** m: a vista pode passar até essa distância além da borda do asfalto (acostamento e mato baixo) antes de ser cortada */
+const FOLGA_LATERAL_VISAO = 8;
 /** pelos vales: distâncias (m) à frente em que o relevo é lido, e rumos testados de cada lado */
 const VISTA_VALE = [40, 80, 130, 190, 260, 340];
 const RUMOS_VALE = 8;
@@ -143,7 +151,7 @@ export class Estrada {
         const c = this.config.estrada.estrada;
         this.anguloMax = Math.min(Math.max(c.anguloCurva, 0), MAX_ANGULO) * Math.PI / 180;
         this.comp = Math.max(10, c.comprimentoCurva);
-        this.hw = c.largura * 0.5;
+        this.hw = larguraPista(c) * 0.5;
         this.rp = this.hw + 1.5 * this.terreno.espacamento;   // 1.5 célula: todo vértice de um triângulo que toca o asfalto fica no platô
         this.rt = this.rp + Math.max(0.1, c.larguraTransicao);
         this.ruido = new PerlinNoise2D((((this.seed ^ 0x2545f491) >>> 0)) || 1);
@@ -260,6 +268,57 @@ export class Estrada {
         while ((this.pf.b < this.pf.a || this.pt(this.pf.a).z > zMin) && this.bw.length < MAX_PONTOS && ++guarda < 100000) {
             this.estender(-1, POR_LOTE); this.finalizar();
         }
+    }
+
+    /** estende a pista até a parte com cota final cobrir os índices [a, b] */
+    private garantirIndices(a: number, b: number) {
+        let guarda = 0;
+        while (this.pf.b < b && this.fw.length < MAX_PONTOS && ++guarda < 100000) { this.estender(1, POR_LOTE); this.finalizar(); }
+        guarda = 0;
+        while (this.pf.a > a && this.bw.length < MAX_PONTOS && ++guarda < 100000) { this.estender(-1, POR_LOTE); this.finalizar(); }
+    }
+
+    /**
+     * Para os segmentos k0 .. k0+n-1: 1 onde quem anda no sentido `dir` (1 = índice crescente) não enxerga VISAO_PONTOS
+     * à frente, 0 onde enxerga. A vista é cortada quando a reta do olho até um ponto da pista passa fora do asfalto
+     * (curva: o lado de dentro tem mato e árvores) ou por baixo do chão (topo de morro). Depois, cada trecho sem visão é
+     * alargado DILATA_VISAO pontos para cada lado, então nenhum trecho (contínuo ou tracejado) fica curto demais.
+     */
+    private trechosSemVisao(k0: number, n: number, dir: 1 | -1): Uint8Array {
+        const F = DILATA_VISAO + VAO_MIN_VISAO;                          // folga de cada lado no vetor bruto
+        const bruto = new Uint8Array(n + 2 * F);
+        const lim = this.hw + FOLGA_LATERAL_VISAO, olho = 1.1, alvo = 0.6;
+        for (let q = 0; q < bruto.length; ++q) {
+            const k = k0 - F + q;
+            const i0 = dir > 0 ? k : k + 1;                                // ponto de onde se olha (início do segmento no sentido)
+            if (i0 < this.pf.a || i0 > this.pf.b) continue;
+            const p = this.pt(i0);
+            let fechado = false;
+            for (let j = 2; j <= VISAO_PONTOS && !fechado; ++j) {
+                const ij = i0 + dir * j;
+                if (ij < this.pf.a || ij > this.pf.b) break;
+                const t = this.pt(ij);
+                const dx = t.x - p.x, dz = t.z - p.z, L = Math.hypot(dx, dz) || 1;
+                for (let m = 1; m < j; ++m) {
+                    const u = this.pt(i0 + dir * m);
+                    // distância lateral do ponto intermediário à reta de visão, e a altura da reta ali
+                    const lat = Math.abs((u.x - p.x) * dz - (u.z - p.z) * dx) / L;
+                    const f = m / j, yReta = p.y + olho + (t.y + alvo - p.y - olho) * f;
+                    if (lat > lim || u.y > yReta) { fechado = true; break; }
+                }
+            }
+            if (fechado) bruto[q] = 1;
+        }
+        // fechado: algum ponto sem visão a até DILATA_VISAO, ou pontos sem visão dos dois lados a até
+        // DILATA_VISAO + VAO_MIN_VISAO (não sobra tracejado curto entre dois trechos contínuos). A regra só olha a
+        // vizinhança de cada ponto, então dá o mesmo resultado em qualquer chunk
+        const out = new Uint8Array(n);
+        const tem = (a: number, b: number) => { for (let q = a; q <= b; ++q) if (bruto[q]) return true; return false; };
+        for (let i = 0; i < n; ++i) {
+            const c = i + F;
+            if (tem(c - DILATA_VISAO, c + DILATA_VISAO) || (tem(c - F, c - 1) && tem(c + 1, c + F))) out[i] = 1;
+        }
+        return out;
     }
 
     /** maior índice de ponto com z <= `z` (lo-1 se todos estiverem acima); z cresce com o índice */
@@ -406,9 +465,20 @@ export class Estrada {
         const traco = Math.max(0, c.tracoComprimento), periodo = traco + Math.max(0, c.tracoVao);
         const x0 = cx * tam, z0 = cz * tam;
 
+        // faixas: de -W/2 a W/2 (W = faixas * larguraFaixa). O lado d < 0 é a mão de quem anda no sentido da pista
+        // (índice crescente): ele fica com a faixa a mais quando o número é ímpar. dDiv = divisória entre os sentidos.
+        const nF = Math.max(1, Math.round(c.faixas)), lf = Math.max(0.5, c.larguraFaixa), W = nF * lf;
+        const nA = Math.ceil(nF / 2), dDiv = -W / 2 + nA * lf;
+        const temDivisoria = nF >= 2, duplaSempre = nF >= 4;
+        const vao = larg;                                                    // espaço entre as duas linhas da divisória
+
         // pontos que cobrem o chunk (z cresce com o índice); as fitas ficam a até `hw` do eixo, então a folga em z
-        const ia = Math.max(this.pf.a + 1, this.indiceDeZ(z0 - this.hw - 2 * PASSO));
-        const ib = Math.min(this.pf.b - 1, this.indiceDeZ(z0 + tam + this.hw + 2 * PASSO) + 1);
+        let ia = this.indiceDeZ(z0 - this.hw - 2 * PASSO), ib = this.indiceDeZ(z0 + tam + this.hw + 2 * PASSO) + 1;
+        // a visibilidade de cada ponto olha VISAO_PONTOS à frente e atrás (mais a dilatação): a pista precisa existir lá,
+        // senão a mesma linha sairia diferente em dois chunks montados em momentos diferentes
+        const folgaVisao = VISAO_PONTOS + DILATA_VISAO + 2;
+        if (temDivisoria && !duplaSempre) this.garantirIndices(ia - folgaVisao, ib + folgaVisao);
+        ia = Math.max(this.pf.a + 1, ia); ib = Math.min(this.pf.b - 1, ib);
         if (ib - ia < 1) return null;
 
         // por ponto: posição e vetor lateral (por unidade de distância ao eixo, com correção de quina)
@@ -470,12 +540,44 @@ export class Estrada {
                 }
             }
         }
-        // linha central tracejada: o padrão depende só do comprimento de arco global
-        if (traco > 0.001 && periodo > 0.05) {
+        // tracejado na distância lateral d, só nos traços em que `vale(k)` (k = segmento do meio do traço); o padrão
+        // depende só do comprimento de arco global, então emenda entre chunks
+        const tracejado = (d: number, vale: (k: number) => boolean) => {
+            if (traco <= 0.001 || periodo <= 0.05) return;
             const sMin = ia * PASSO, sMax = ib * PASSO;
             for (let m = Math.ceil(sMin / periodo); m * periodo + traco <= sMax; ++m) {
-                const s0 = m * periodo;
-                if (noChunk(s0 + traco / 2, 0)) fita(s0, s0 + traco, 0, larg);
+                const s0 = m * periodo, sm = s0 + traco / 2;
+                if (vale(Math.floor(sm / PASSO)) && noChunk(sm, d)) fita(s0, s0 + traco, d, larg);
+            }
+        };
+        // linha contínua na distância lateral d, nos segmentos em que `vale(k)`
+        const continua = (d: number, vale: (k: number) => boolean) => {
+            for (let k = ia; k < ib; ++k) if (vale(k) && noChunk((k + 0.5) * PASSO, d)) fita(k * PASSO, (k + 1) * PASSO, d, larg);
+        };
+
+        // entre faixas do mesmo sentido: sempre tracejado
+        for (let i = 1; i < nF; ++i) if (i !== nA) tracejado(-W / 2 + i * lf, () => true);
+
+        // divisória entre os sentidos. Com 4 faixas ou mais: dupla contínua. Com 3, o lado de 2 faixas é sempre contínuo.
+        // Com 2 ou 3: cada sentido tem a sua linha
+        // (a do lado da sua mão), contínua onde quem vem naquele sentido não enxerga longe (curva ou topo de morro) e
+        // tracejada onde enxerga; com as duas tracejadas fica uma só, no meio
+        if (temDivisoria) {
+            if (duplaSempre) {
+                continua(dDiv - vao, () => true); continua(dDiv + vao, () => true);
+            } else {
+                const k0 = ia - 1, nk = ib - ia + 2;
+                const fechaA = this.trechosSemVisao(k0, nk, 1), fechaB = this.trechosSemVisao(k0, nk, -1);
+                // com número ímpar de faixas, o lado com mais faixas (A) tem sempre linha contínua: só o lado de uma
+                // faixa pode ultrapassar, e só onde enxerga
+                const maisFaixasA = nF % 2 === 1;
+                const A = (k: number) => maisFaixasA || fechaA[k - k0] === 1, B = (k: number) => fechaB[k - k0] === 1;
+                const algum = (k: number) => A(k) || B(k);
+                continua(dDiv - vao, A);                                    // mão de quem segue o sentido da pista
+                continua(dDiv + vao, B);                                    // mão do sentido contrário
+                tracejado(dDiv - vao, (k) => !A(k) && B(k));
+                tracejado(dDiv + vao, (k) => A(k) && !B(k));
+                tracejado(dDiv, (k) => !algum(k));
             }
         }
 

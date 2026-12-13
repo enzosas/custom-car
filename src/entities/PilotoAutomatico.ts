@@ -8,7 +8,7 @@
 /** unidades antigas do jogo por metro */
 const UNIDADE_ANTIGA = 10;
 
-import { GAME_CONFIG } from '@/core/config';
+import { GAME_CONFIG, larguraPista } from '@/core/config';
 import { clamp, normalizarAngulo as angulo, radians } from '@/graphics/Mat4';
 import { FIS, gripDeAderencia, type Veiculo } from './Veiculo';
 import { PASSO, type Estrada } from '@/world/Estrada';
@@ -134,7 +134,7 @@ export class PilotoAutomatico {
         if (n < 8 || seg < 0 || seg >= n - 1) return saida;
 
         const foraDaPista = !estrada.estaNoAsfalto(pos3.x, pos3.z);
-        const meiaLargura = this.config.estrada.estrada.largura * 0.5 * K;
+        const meiaLargura = larguraPista(this.config.estrada.estrada) * 0.5 * K;
 
         // direção efetiva do movimento (mistura com o yaw em baixa velocidade)
         const w = clamp(speed / 1.5, 0, 1);
@@ -147,9 +147,13 @@ export class PilotoAutomatico {
         // bem à frente (quanto mais longe do eixo, mais à frente), com a velocidade limitada só pela curva da volta
         const recuperar = drift && foraDaPista;
         const usarLinha = drift && cD.linhaOtima !== false;
+        // fora do modo drift o carro anda na faixa da direita do seu sentido (a de fora, do lado d < 0 da pista)
+        const eC = this.config.estrada.estrada;
+        const nFaixas = Math.max(1, Math.round(eC.faixas));
+        const naFaixa = !drift && nFaixas >= 2;
         const linha = usarLinha
             ? this.otimizarLinha(curva, jan.inicio, seg, Math.max(0, meiaLargura - margemLinha - 0.6 * K) * clamp(cD.usoPista ?? 0.75, 0, 1))
-            : curva;
+            : naFaixa ? deslocarLateral(curva, (-nFaixas / 2 + 0.5) * Math.max(0.5, eC.larguraFaixa) * K) : curva;
 
         const lookahead = recuperar
             ? Math.max(lookaheadForaPista, lookaheadBase + speed * lookaheadPorVel) + proj.d * K
@@ -157,7 +161,7 @@ export class PilotoAutomatico {
         let alvo = pontoAFrente(linha, seg, tSeg, lookahead);
 
         // deslocamento do alvo para o lado de dentro da curva (traçado)
-        if (pConf.fatorLinha > 0 && !foraDaPista && !usarLinha) {
+        if (pConf.fatorLinha > 0 && !foraDaPista && !usarLinha && !naFaixa) {
             const d = 150;
             const pm = pontoAFrente(curva, seg, tSeg, Math.max(lookahead - d, 1));
             const pp = pontoAFrente(curva, seg, tSeg, lookahead + d);
@@ -295,6 +299,17 @@ export class PilotoAutomatico {
 // pedido (k = 2w / sen(2 beta)). A velocidade de cada curva é a que ela aguenta com a aderência média do drift.
 
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/** a curva deslocada `d` para o lado d da pista (mesma convenção da Estrada: d > 0 do lado (dz, -dx) do sentido de avanço) */
+function deslocarLateral(c: { x: number; z: number }[], d: number): { x: number; z: number }[] {
+    const n = c.length, out = new Array(n);
+    for (let i = 0; i < n; ++i) {
+        const a = c[Math.max(0, i - 1)], b = c[Math.min(n - 1, i + 1)];
+        const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+        out[i] = { x: c[i].x + d * dz / l, z: c[i].z - d * dx / l };
+    }
+    return out;
+}
 
 /** curvatura com sinal (por unidade) no ponto i: positiva quando a pista vira para o lado em que atan2(x, z) cresce */
 function curvaturaComSinal(curva: { x: number; z: number }[], i: number, k: number): number {

@@ -1,6 +1,6 @@
 // Jogo.ts - motor do jogo
 import * as THREE from 'three';
-import { GAME_CONFIG, PERFIL_CARRO_VERMELHO, PERFIL_CARRO_GLB, AJUSTES_RETRO, type PerfilCarro } from './config';
+import { GAME_CONFIG, PERFIL_CARRO_VERMELHO, PERFIL_CARRO_GLB, AJUSTES_RETRO, larguraPista, type PerfilCarro } from './config';
 import { Veiculo } from '@/entities/Veiculo';
 import { CameraJogo } from '@/entities/Camera';
 import { Entrada } from './Input';
@@ -255,7 +255,7 @@ export class Jogo {
             fatorMata: (x, z) => Math.max(w.floresta.fatorMata(x, z), w.terreno.fatorMataBioma(x, z)),
             distanciaEixo: (x, z) => w.estrada.distanciaEixo(x, z),
             meiaLarguraPista: w.estrada.meiaLargura,
-            versao: `${this.versaoBiomas()}|${w.floresta.seedAtual}|${w.seedPista}|${a.tamanhoRegioes}|${a.campoAberto}|${a.bordaRegioes}|${e.largura}|${e.anguloCurva}|${e.comprimentoCurva}`,
+            versao: `${this.versaoBiomas()}|${w.floresta.seedAtual}|${w.seedPista}|${a.tamanhoRegioes}|${a.campoAberto}|${a.bordaRegioes}|${larguraPista(e)}|${e.anguloCurva}|${e.comprimentoCurva}`,
             carro: {
                 x: f.position.x, z: f.position.z, yaw: f.yawAngle,
                 largura: Math.max(dim.largura, dim.largurarodas), comprimento: Math.max(dim.comprimento, dim.comprimentorodas + 0.6),
@@ -414,7 +414,7 @@ export class Jogo {
         const opcoesMudou = mudou(c.opcoes, a.opcoes);
         // a geometria da pista reconstrói o terreno; as marcações (só visual) só refazem as faixas
         const geoPista = (e: typeof c.estrada.estrada) => ({
-            largura: e.largura, anguloCurva: e.anguloCurva, comprimentoCurva: e.comprimentoCurva, seguirVales: e.seguirVales, larguraTransicao: e.larguraTransicao,
+            largura: larguraPista(e), faixas: e.faixas, anguloCurva: e.anguloCurva, comprimentoCurva: e.comprimentoCurva, seguirVales: e.seguirVales, larguraTransicao: e.larguraTransicao,
         });
         const marcasPista = (e: typeof c.estrada.estrada) => ({
             marcacoes: e.marcacoes, linhaLargura: e.linhaLargura, linhaMargem: e.linhaMargem, tracoComprimento: e.tracoComprimento, tracoVao: e.tracoVao,

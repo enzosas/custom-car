@@ -1,6 +1,6 @@
 // Floresta.ts — port de Floresta.h: distribuição das árvores (Perlin + rejeição pela pista) e seleção de LOD.
 
-import { GAME_CONFIG } from '@/core/config';
+import { GAME_CONFIG, larguraPista } from '@/core/config';
 import { amostrarGrade, type Terreno, type AtributosChunk } from './Terreno';
 import type { Estrada } from './Estrada';
 import { Mt19937, uniformReal } from '@/core/Random';
@@ -142,7 +142,7 @@ export class Floresta {
         const tentativas = Math.round(pArvore.quantidade * 12 * (tam * tam) / AREA_REF);
         const rng = new Mt19937(sementeChunk(this.seed, cx, cz, 0x7a11));
 
-        const meiaLarguraPista = this.config.estrada.estrada.largura * 0.5;
+        const meiaLarguraPista = larguraPista(this.config.estrada.estrada) * 0.5;
         const distMinimaPista = meiaLarguraPista + pArvore.distanciaEstrada;
 
         const escalaRuido = 0.035;       // 1/m: tamanho das clareiras

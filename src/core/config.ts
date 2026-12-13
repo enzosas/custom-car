@@ -47,6 +47,16 @@ const COCKPIT_BASE = {
 };
 
 /** Carro procedural (o "vermelho") */
+/**
+ * Largura total do asfalto (m): as faixas, mais a linha lateral e a margem de cada lado.
+ * Com 1 faixa não há linha no meio; com várias, metade vai para cada sentido (com número ímpar, o sentido em que a pista
+ * é gerada fica com a faixa a mais). Ver Estrada.gerarMarcacoesChunk.
+ */
+export function larguraPista(e: { faixas: number; larguraFaixa: number; linhaLargura: number; linhaMargem: number }): number {
+    const n = Math.max(1, Math.round(e.faixas));
+    return n * Math.max(0.5, e.larguraFaixa) + 2 * (Math.max(0, e.linhaMargem) + Math.max(0.005, e.linhaLargura));
+}
+
 export const PERFIL_CARRO_VERMELHO = {
     dimensoes: {                 // metros
         largura: 1.0,
@@ -322,7 +332,8 @@ export const GAME_CONFIG = {
     },
     estrada: {
         estrada: {
-            largura: 8.0,            // m
+            larguraFaixa: 3.4,       // m: largura de cada faixa
+            faixas: 2,               // quantidade de faixas (1 ou mais); a largura do asfalto sai daqui (ver larguraPista)
             anguloCurva: 40.0,       // graus: quanto a pista pode se desviar da direção geral (0 = reta; acima de 85 é limitado)
             comprimentoCurva: 180.0, // m: distância em que cada curva se desenvolve: maior = curvas mais longas e suaves
             seguirVales: 2.0,        // pela pista nos vales: 0 = rumo só das curvas (como antes); maior = desvia mais das serras

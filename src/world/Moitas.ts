@@ -2,7 +2,7 @@
 // sobre a grama. A cor de cada moita é a do terreno sob ela (como os tufos de grama), e o shader usa a foto só como
 // detalhe em volta dessa cor: a moita fica no mesmo tom da grama do bioma (ver fragmentMoita em shaders.ts).
 
-import { GAME_CONFIG } from '@/core/config';
+import { GAME_CONFIG, larguraPista } from '@/core/config';
 import { amostrarGrade, type Terreno, type AtributosChunk } from './Terreno';
 import type { Estrada } from './Estrada';
 import { Mt19937, uniformReal } from '@/core/Random';
@@ -69,7 +69,7 @@ export class Moitas {
         const rng = new Mt19937(sementeChunk(this.seed, cx, cz, this.sal));
         const porGrupo = Math.max(1, Math.round(cfg.porGrupo));
         const grupos = Math.round(Math.max(0, cfg.quantidade) * (tam * tam) / 1e6 / ((1 + porGrupo) / 2));
-        const distMinima = this.config.estrada.estrada.largura * 0.5 + cfg.distanciaEstrada;
+        const distMinima = larguraPista(this.config.estrada.estrada) * 0.5 + cfg.distanciaEstrada;
         const esp = at ? tam / at.celulas : 1;
 
         const pos: number[] = [], mats: number[] = [], cores: number[] = [];
