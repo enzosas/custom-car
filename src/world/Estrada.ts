@@ -49,6 +49,14 @@ const CUSTO_RUMO_VALE = 18;
 const TEMPERATURA_VALE = 3;
 /** m: menor raio de curva que a busca do vale pode impor */
 const RAIO_MIN_VALE = 70;
+/** escala do ruído do rumo em comprimentos de curva: com 1.5 a curva típica (de uma inversão à outra) tem o comprimento da config */
+const ESCALA_RUIDO_CURVA = 1.5;
+/** peso da camada curta do ruído do rumo (curvinhas dentro das curvas grandes) */
+const PESO_RUIDO_CURTO = 0.05;
+/** pelos vales: raio mínimo de curva em comprimentos de curva (nunca abaixo de RAIO_MIN_VALE) */
+const RAIO_POR_COMPRIMENTO = 0.35;
+/** pelos vales: o alvo do rumo leva ~0.2 comprimento de curva para mudar, para não fazer curvas mais curtas que a config */
+const REACAO_POR_COMPRIMENTO = 0.2;
 /** cor do asfalto (a do terreno vem da paleta: ver Terreno.preencherAtributosChunk) */
 const COR_ASFALTO = [0.25, 0.25, 0.28];
 /** cor das marcações (linhas brancas) e a folga delas acima do asfalto */
@@ -130,6 +138,8 @@ export class Estrada {
     private vales = 0;          // força da busca dos vales (0 = rumo só do ruído, como antes)
     private rumoFw = 0;         // rumo atual de cada ponta da pista (pelos vales o rumo tem memória)
     private rumoBw = 0;
+    private alvoFw = 0;         // alvo do rumo pelos vales de cada ponta, filtrado
+    private alvoBw = 0;
 
     /** resultado da última consulta() / consultarCota() bem-sucedida */
     resD = 0; resY = 0; resT = 0; resI = 0;
@@ -156,7 +166,7 @@ export class Estrada {
         this.rt = this.rp + Math.max(0.1, c.larguraTransicao);
         this.ruido = new PerlinNoise2D((((this.seed ^ 0x2545f491) >>> 0)) || 1);
         this.vales = Math.max(0, c.seguirVales ?? 0);
-        this.rumoFw = this.rumoBw = this.rumo(0);   // as duas pontas saem da origem com o mesmo rumo
+        this.rumoFw = this.rumoBw = this.alvoFw = this.alvoBw = this.rumo(0);   // as duas pontas saem da origem com o mesmo rumo
         this.fw = []; this.bw = [];
         this.p1 = { a: 0, b: -1 }; this.pf = { a: 0, b: -1 };
         this.fw.push(this.novoPt(0, 0));
@@ -172,10 +182,11 @@ export class Estrada {
 
     /** desvio de rumo (rad) em relação a +z na posição s (comprimento de arco) da pista */
     private rumo(s: number): number {
-        const u = s / this.comp;
+        const u = s / (this.comp * ESCALA_RUIDO_CURVA);
         const n1 = this.ruido.noise(u + 13.7, 0.37);
         const n2 = this.ruido.noise(u * 2.3 + 91.2, 5.11);
-        return this.anguloMax * Math.tanh(4.2 * ((n1 - 0.5) * 0.8 + (n2 - 0.5) * 0.2));
+        const w2 = PESO_RUIDO_CURTO;
+        return this.anguloMax * Math.tanh(4.2 * ((n1 - 0.5) * (1 - w2) + (n2 - 0.5) * w2));
     }
 
     /**
@@ -206,8 +217,11 @@ export class Estrada {
             const w = Math.exp(-(custos[i + RUMOS_VALE] - menor) / TEMPERATURA_VALE);
             soma += w * A * i / RUMOS_VALE; peso += w;
         }
-        const alvo = soma / peso;
-        const maxGiro = PASSO / RAIO_MIN_VALE * giro;
+        let alvo = soma / peso;
+        const ant = lado > 0 ? this.alvoFw : this.alvoBw;   // o alvo muda devagar: curvas do comprimento da config
+        alvo = ant + (alvo - ant) * Math.min(1, PASSO / (this.comp * REACAO_POR_COMPRIMENTO));
+        if (lado > 0) this.alvoFw = alvo; else this.alvoBw = alvo;
+        const maxGiro = PASSO / Math.max(RAIO_MIN_VALE, this.comp * RAIO_POR_COMPRIMENTO) * giro;
         const d = Math.max(-maxGiro, Math.min(maxGiro, (alvo - atual) * 0.35));
         return Math.max(-A, Math.min(A, atual + d));
     }

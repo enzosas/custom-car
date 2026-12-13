@@ -147,13 +147,22 @@ export class PilotoAutomatico {
         // bem à frente (quanto mais longe do eixo, mais à frente), com a velocidade limitada só pela curva da volta
         const recuperar = drift && foraDaPista;
         const usarLinha = drift && cD.linhaOtima !== false;
-        // fora do modo drift o carro anda na faixa da direita do seu sentido (a de fora, do lado d < 0 da pista)
+        // o carro anda no lado da pista do seu sentido (d < 0, o mesmo lado das marcações da Estrada): fora do modo
+        // drift, na faixa desse lado mais perto do centro; no modo drift, centrado nesse lado, com a linha ótima
+        // dentro dele. Com 1 faixa (mão única) usa a pista toda
         const eC = this.config.estrada.estrada;
-        const nFaixas = Math.max(1, Math.round(eC.faixas));
-        const naFaixa = !drift && nFaixas >= 2;
+        const nFaixas = Math.max(1, Math.round(eC.faixas)), lf = Math.max(0.5, eC.larguraFaixa) * K;
+        const doisSentidos = nFaixas >= 2;
+        const W = nFaixas * lf, nA = Math.ceil(nFaixas / 2), dDiv = -W / 2 + nA * lf;
+        const centroLado = doisSentidos ? (-W / 2 + dDiv) / 2 : 0;
+        const meiaLado = doisSentidos ? nA * lf / 2 : meiaLargura;
+        const naFaixa = !drift && doisSentidos;
+        const baseDrift = doisSentidos ? deslocarLateral(curva, centroLado) : curva;
+        const folgaDrift = doisSentidos ? 0.9 * K : margemLinha + 0.6 * K;
         const linha = usarLinha
-            ? this.otimizarLinha(curva, jan.inicio, seg, Math.max(0, meiaLargura - margemLinha - 0.6 * K) * clamp(cD.usoPista ?? 0.75, 0, 1))
-            : naFaixa ? deslocarLateral(curva, (-nFaixas / 2 + 0.5) * Math.max(0.5, eC.larguraFaixa) * K) : curva;
+            ? this.otimizarLinha(baseDrift, jan.inicio, seg, Math.max(0, meiaLado - folgaDrift) * clamp(cD.usoPista ?? 0.75, 0, 1))
+            : naFaixa ? deslocarLateral(curva, dDiv - lf / 2)
+            : drift ? baseDrift : curva;
 
         const lookahead = recuperar
             ? Math.max(lookaheadForaPista, lookaheadBase + speed * lookaheadPorVel) + proj.d * K

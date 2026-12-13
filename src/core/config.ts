@@ -335,7 +335,7 @@ export const GAME_CONFIG = {
             larguraFaixa: 3.4,       // m: largura de cada faixa
             faixas: 2,               // quantidade de faixas (1 ou mais); a largura do asfalto sai daqui (ver larguraPista)
             anguloCurva: 40.0,       // graus: quanto a pista pode se desviar da direção geral (0 = reta; acima de 85 é limitado)
-            comprimentoCurva: 180.0, // m: distância em que cada curva se desenvolve: maior = curvas mais longas e suaves
+            comprimentoCurva: 180.0, // m: comprimento típico de cada curva (de uma inversão de sentido à outra)
             seguirVales: 2.0,        // pela pista nos vales: 0 = rumo só das curvas (como antes); maior = desvia mais das serras
             larguraTransicao: 40.0,  // m: faixa em volta do platô da pista onde o terreno volta ao relevo natural (maior = pista corta menos os morros)
             // marcações: duas linhas brancas contínuas nas laterais e uma tracejada no centro (só visual)
@@ -424,7 +424,7 @@ export const GAME_CONFIG = {
     pilotoAutomatico: {
         parametros: {
             lookaheadBase: 8.0,      // m
-            antecipacaoTempo: 0.5,   // s: o ponto mirado fica a mais esta quantidade de segundos à frente na velocidade atual
+            antecipacaoTempo: 0.8,   // s: o ponto mirado fica a mais esta quantidade de segundos à frente na velocidade atual
             lookaheadForaPista: 15.0, // m
             kLead: 2.0,
             kYaw: 0.05,
