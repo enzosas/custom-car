@@ -360,18 +360,48 @@ float hash12(vec2 p) {
 }
 `;
 
+// Regiões de bioma (estilo retro, ver Biomas.ts e Floresta.selecionar): o código da árvore vem no elemento [0].w da
+// matriz da instância (0 numa matriz comum): 1 + variante do atlas + 4 × bioma. Com código, a variante é a que o bioma
+// escolheu (pinheiro ou copa larga) e a copa larga recebe a tinta do bioma (o pinheiro não muda de cor). O elemento volta a 0 antes de a matriz ser usada.
+const glslBiomaArvore = /* glsl */ `
+uniform vec4 uTintaBioma[8];
+uniform float uNeveCopaBioma[8];
+float neveCopaPorBioma(float codigo) {
+    if (codigo < 0.5) return 0.0;
+    return uNeveCopaBioma[int(clamp(floor((codigo - 1.0) / 4.0), 0.0, 7.0))];
+}
+float variantePorBioma(float codigo, float h1) {
+    return codigo > 0.5 ? mod(codigo - 1.0, 4.0) : floor(h1 * 4.0);
+}
+vec4 tintaPorBioma(float codigo, vec2 posArvore) {
+    // só a árvore de copa larga (variante 3) muda de cor: pinheiro é sempre verde
+    if (codigo < 0.5 || mod(codigo - 1.0, 4.0) < 2.5) return vec4(1.0, 1.0, 1.0, 0.0);
+    vec4 t = uTintaBioma[int(clamp(floor((codigo - 1.0) / 4.0), 0.0, 7.0))];
+    // variação por árvore: umas ainda meio verdes (menos tinta), outras mais amareladas (mais verde na cor da tinta)
+    float verde = hash12(posArvore * 41.0 + 7.0), amarelo = hash12(posArvore * 53.0 + 19.0);
+    t.rgb = mix(t.rgb, vec3(t.r * 0.95, t.g * 1.35 + 0.15, t.b * 0.8), amarelo * amarelo);
+    t.a *= mix(0.4, 1.0, smoothstep(0.0, 0.6, verde));
+    return t;
+}
+`;
+
 export const vertexArvorePS2 = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vRel;
 varying vec3 vTom;
+varying float vNeveCopa;
+varying vec4 vTinta;
 varying float vFrente;
 ${glslHashArvore}
+${glslBiomaArvore}
 
 void main() {
     mat4 inst = mat4(1.0);
 #ifdef USE_INSTANCING
     inst = instanceMatrix;
 #endif
+    float codigoBioma = inst[0].w;
+    inst[0].w = 0.0;
     float h1 = hash12(inst[3].xz * 10.0);
     float h2 = hash12(inst[3].zx * 10.0 + 17.0);
     float h3 = hash12(inst[3].xz * 17.0 + 3.0);
@@ -402,10 +432,12 @@ void main() {
 #endif
 
     vRel = mvPos.xyz * mat3(viewMatrix);       // posição relativa à câmera nos eixos do mundo (neblina)
-    float variante = floor(h1 * 4.0);
+    float variante = variantePorBioma(codigoBioma, h1);
     float u = (h2 > 0.5) ? 1.0 - uv.x : uv.x;
     vUv = vec2((u + variante) * 0.25, uv.y);
     vTom = (0.86 + 0.28 * h3) * vec3(1.0 + 0.10 * (h4 - 0.5), 1.0, 1.0 - 0.14 * (h4 - 0.5));
+    vTinta = tintaPorBioma(codigoBioma, inst[3].xz);
+    vNeveCopa = neveCopaPorBioma(codigoBioma);
     gl_Position = projectionMatrix * mvPos;
 }
 `;
@@ -428,6 +460,8 @@ uniform vec3  uLightDir;
 varying vec2 vUv;
 varying vec3 vRel;
 varying vec3 vTom;
+varying float vNeveCopa;
+varying vec4 vTinta;
 varying float vFrente;
 varying float vTipo;
 varying float vCortaV;
@@ -435,6 +469,7 @@ varying float vAltTronco;
 varying vec3 vCorTronco;
 varying vec2 vCasca;
 ${glslHashArvore}
+${glslBiomaArvore}
 
 float larguraCopa(int o, float y) {          // meia largura da copa (fração da célula) na altura y (fração da célula)
     float vt = uPerfilArvore[o], vc = uPerfilArvore[o + 1];
@@ -449,12 +484,14 @@ void main() {
 #ifdef USE_INSTANCING
     inst = instanceMatrix;
 #endif
+    float codigoBioma = inst[0].w;
+    inst[0].w = 0.0;
     float h1 = hash12(inst[3].xz * 10.0);
     float h2 = hash12(inst[3].zx * 10.0 + 17.0);
     float h3 = hash12(inst[3].xz * 17.0 + 3.0);
     float h4 = hash12(inst[3].zx * 23.0 + 11.0);
     float h5 = hash12(inst[3].xz * 31.0 + 5.0);
-    float variante = floor(h1 * 4.0);
+    float variante = variantePorBioma(codigoBioma, h1);
     int iv = int(variante);
     int o = iv * 12;
     float vt = uPerfilArvore[o], vc = uPerfilArvore[o + 1], tronco = uPerfilArvore[o + 2], centro = uPerfilArvore[o + 3];
@@ -471,6 +508,8 @@ void main() {
     vec4 mvPos;
     float claro = 1.0;
     vTom = (0.86 + 0.28 * h3) * vec3(1.0 + 0.10 * (h4 - 0.5), 1.0, 1.0 - 0.14 * (h4 - 0.5));
+    vTinta = tintaPorBioma(codigoBioma, inst[3].xz);
+    vNeveCopa = neveCopaPorBioma(codigoBioma);
     float espelho = (h2 > 0.5) ? -1.0 : 1.0;
     float giro = h4 * 6.2831853;
     vTipo = aTipo.x;
@@ -594,6 +633,8 @@ ${glslHashArvore}
 varying vec2 vUv;
 varying vec3 vRel;
 varying vec3 vTom;
+varying float vNeveCopa;
+varying vec4 vTinta;      // tinta da copa do bioma (rgb, quanto)
 varying float vFrente;
 #ifdef HIBRIDA
 varying float vTipo;
@@ -665,7 +706,18 @@ void main() {
 
     // a luz já está pintada; aqui só segue o dia e a noite. 0.67 = o valor com a luz padrão (cor fica como pintada)
     vec3 luz = (uAmbient * uAmbientColor + uDiffuse * 0.6 * max(uLightDir.y, 0.0) * uLightColor) / 0.67;
-    vec3 cor = t.rgb * vTom * luz;
+    // tinta do bioma na copa (o tronco fica como é): com quanto = 1 a copa vira o claro/escuro dela vezes a cor
+    vec3 copa = t.rgb;
+#ifdef HIBRIDA
+    if (!tronco)
+#endif
+    {
+        copa = mix(copa, dot(copa, vec3(0.30, 0.59, 0.11)) * vTinta.rgb, vTinta.a);
+        // neve nas copas (bioma nevado): as partes claras da folhagem (as de cima, que a foto mostra iluminadas) embranquecem
+        float lumCopa = dot(copa, vec3(0.30, 0.59, 0.11));
+        copa = mix(copa, vec3(0.86, 0.89, 0.94) * (0.75 + 0.5 * lumCopa), vNeveCopa * smoothstep(0.04, 0.22, lumCopa));
+    }
+    vec3 cor = copa * vTom * luz;
 
     float distCam = length(vRel);
     float fogFactor = clamp((distCam - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
@@ -993,6 +1045,7 @@ uniform vec3 uOrigemSombra;
 uniform vec3 uLightDir;
 varying vec2 vUv;
 ${glslHashArvore}
+${glslBiomaArvore}
 
 void main() {
     mat4 model = modelMatrix;
@@ -1001,6 +1054,8 @@ void main() {
 #ifdef USE_INSTANCING
     inst = instanceMatrix;
 #endif
+    float codigoBioma = inst[0].w;
+    inst[0].w = 0.0;
     float h1 = hash12(inst[3].xz * 10.0);
     float h2 = hash12(inst[3].zx * 10.0 + 17.0);
     vec3 o = (model * inst * vec4(0.0, 0.0, 0.0, 1.0)).xyz;      // base da árvore, relativa à origem da sombra
@@ -1009,7 +1064,7 @@ void main() {
     vec3 r = (length(d) > 1e-3) ? normalize(vec3(d.z, 0.0, -d.x)) : vec3(1.0, 0.0, 0.0);
     float largura = position.x + position.z;
     vec3 p = o + r * (largura * sx) + vec3(0.0, position.y * sy, 0.0);
-    float variante = floor(h1 * 4.0);
+    float variante = variantePorBioma(codigoBioma, h1);
     float u = (h2 > 0.5) ? 1.0 - uv.x : uv.x;
     vUv = vec2((u + variante) * 0.25, uv.y);
     gl_Position = uLightSpaceRel * vec4(p, 1.0);

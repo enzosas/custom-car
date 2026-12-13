@@ -6,6 +6,12 @@
 // nunca se cruza nem volta sobre si mesma, e z cresce de forma estritamente monotônica ao longo dela. Isso permite
 // achar os segmentos perto de um ponto com uma busca binária em z, sem estrutura espacial.
 //
+// Pelos vales (seguirVales > 0): a cada passo a pista olha o relevo à frente em vários rumos possíveis (sempre dentro do
+// ângulo máximo) e puxa o rumo para o lado mais baixo, sem largar de todo o rumo do ruído (que dá as curvas no plano).
+// Com isso ela desce para os vales, contorna as serras e cruza por onde é mais baixo. O rumo muda no máximo
+// PASSO / RAIO_MIN_VALE por passo, então as curvas continuam suaves. A pista de cada sentido depende só do ponto
+// anterior, então continua determinística e não depende de até onde foi estendida.
+//
 // O terreno é derivado da pista (Terreno.alturaVertice): em volta da linha central ele é nivelado na cota da pista.
 // Nos chunks que a pista atravessa, a malha do terreno é refeita (gerarMalhaTerrenoChunk): os triângulos da grade que
 // a pista toca são trocados por pedaços de grama e de asfalto, no mesmo plano, na MESMA malha, com vértices exatamente
@@ -26,6 +32,15 @@ const POR_LOTE = 32;
 /** teto do desvio de rumo; abaixo de 90° para garantir que a pista sempre avança em z */
 const MAX_ANGULO = 85;
 const MAX_PONTOS = 600000;
+/** pelos vales: distâncias (m) à frente em que o relevo é lido, e rumos testados de cada lado */
+const VISTA_VALE = [40, 80, 130, 190, 260, 340];
+const RUMOS_VALE = 8;
+/** m: quanto o relevo à frente precisa ser mais baixo para valer um desvio do ângulo máximo em relação ao rumo do ruído */
+const CUSTO_RUMO_VALE = 18;
+/** m: "temperatura" da escolha (média ponderada dos rumos): menor = segue só o mais baixo */
+const TEMPERATURA_VALE = 3;
+/** m: menor raio de curva que a busca do vale pode impor */
+const RAIO_MIN_VALE = 70;
 /** cor do asfalto (a do terreno vem da paleta: ver Terreno.preencherAtributosChunk) */
 const COR_ASFALTO = [0.25, 0.25, 0.28];
 /** cor das marcações (linhas brancas) e a folga delas acima do asfalto */
@@ -104,6 +119,9 @@ export class Estrada {
     private hw = 4;
     private rp = 0;             // raio do platô (nivelado)
     private rt = 0;             // raio total (platô + transição)
+    private vales = 0;          // força da busca dos vales (0 = rumo só do ruído, como antes)
+    private rumoFw = 0;         // rumo atual de cada ponta da pista (pelos vales o rumo tem memória)
+    private rumoBw = 0;
 
     /** resultado da última consulta() / consultarCota() bem-sucedida */
     resD = 0; resY = 0; resT = 0; resI = 0;
@@ -129,6 +147,8 @@ export class Estrada {
         this.rp = this.hw + 1.5 * this.terreno.espacamento;   // 1.5 célula: todo vértice de um triângulo que toca o asfalto fica no platô
         this.rt = this.rp + Math.max(0.1, c.larguraTransicao);
         this.ruido = new PerlinNoise2D((((this.seed ^ 0x2545f491) >>> 0)) || 1);
+        this.vales = Math.max(0, c.seguirVales ?? 0);
+        this.rumoFw = this.rumoBw = this.rumo(0);   // as duas pontas saem da origem com o mesmo rumo
         this.fw = []; this.bw = [];
         this.p1 = { a: 0, b: -1 }; this.pf = { a: 0, b: -1 };
         this.fw.push(this.novoPt(0, 0));
@@ -150,15 +170,53 @@ export class Estrada {
         return this.anguloMax * Math.tanh(4.2 * ((n1 - 0.5) * 0.8 + (n2 - 0.5) * 0.2));
     }
 
+    /**
+     * Rumo do próximo segmento pelos vales, saindo de (x, z) no sentido `lado`, com o rumo atual `atual` e o rumo do
+     * ruído `base`: lê o relevo à frente em vários rumos, faz a média ponderada (os mais baixos pesam mais) e anda
+     * no máximo PASSO / RAIO_MIN_VALE na direção dela.
+     */
+    private rumoVale(x: number, z: number, lado: 1 | -1, atual: number, base: number, giro = 1): number {
+        const A = this.anguloMax;
+        if (A <= 0) return 0;
+        const custos: number[] = [];
+        let menor = Infinity;
+        for (let i = -RUMOS_VALE; i <= RUMOS_VALE; ++i) {
+            const th = A * i / RUMOS_VALE;
+            const sx = Math.sin(th) * lado, sz = Math.cos(th) * lado;
+            let h = 0, p = 0;
+            for (let j = 0; j < VISTA_VALE.length; ++j) {
+                const d = VISTA_VALE[j], w = 1 / (1 + j * 0.35);           // perto pesa um pouco mais
+                h += this.terreno.alturaRelevo(x + sx * d, z + sz * d) * w; p += w;
+            }
+            const desvio = (th - base) / A;
+            const custo = (h / p) * this.vales + CUSTO_RUMO_VALE * desvio * desvio;
+            custos.push(custo);
+            if (custo < menor) menor = custo;
+        }
+        let soma = 0, peso = 0;
+        for (let i = -RUMOS_VALE; i <= RUMOS_VALE; ++i) {
+            const w = Math.exp(-(custos[i + RUMOS_VALE] - menor) / TEMPERATURA_VALE);
+            soma += w * A * i / RUMOS_VALE; peso += w;
+        }
+        const alvo = soma / peso;
+        const maxGiro = PASSO / RAIO_MIN_VALE * giro;
+        const d = Math.max(-maxGiro, Math.min(maxGiro, (alvo - atual) * 0.35));
+        return Math.max(-A, Math.min(A, atual + d));
+    }
+
     private estender(lado: 1 | -1, n: number) {
         for (let c = 0; c < n; ++c) {
             if (lado > 0) {
                 const k = this.fw.length - 1;                 // segmento k liga o ponto k ao k+1
-                const a = this.fw[k], f = this.rumo((k + 0.5) * PASSO);
+                const a = this.fw[k];
+                let f = this.rumo((k + 0.5) * PASSO);
+                if (this.vales > 0) f = this.rumoFw = this.rumoVale(a.x, a.z, 1, this.rumoFw, f, k === 0 ? 0.5 : 1);
                 this.fw.push(this.novoPt(a.x + PASSO * Math.sin(f), a.z + PASSO * Math.cos(f)));
             } else {
                 const m = -this.bw.length;                    // menor índice atual
-                const a = this.pt(m), f = this.rumo((m - 1 + 0.5) * PASSO);
+                const a = this.pt(m);
+                let f = this.rumo((m - 1 + 0.5) * PASSO);
+                if (this.vales > 0) f = this.rumoBw = this.rumoVale(a.x, a.z, -1, this.rumoBw, f, m === 0 ? 0.5 : 1);
                 this.bw.push(this.novoPt(a.x - PASSO * Math.sin(f), a.z - PASSO * Math.cos(f)));
             }
         }

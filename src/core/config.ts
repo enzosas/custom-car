@@ -9,7 +9,7 @@ const FISICA_BASE = {
     // motor e freio
     aceleracao: 10.8,             // m/s²: aceleração do motor partindo do zero (cai perto da velocidade máxima)
     frenagem: 14.4,               // m/s²: desaceleração do freio (e da ré trocando de sentido)
-    velMaxKmh: 151.2,             // km/h
+    velMaxKmh: 200,               // km/h
     velMaxReKmh: 43.2,            // km/h: velocidade máxima de ré
     perdaPontoMorto: 0.066,       // 1/s: fração da velocidade perdida por segundo sem acelerar nem frear
     // direção
@@ -90,10 +90,67 @@ export const GAME_CONFIG = {
     // o jogo sempre come a no carro vermelho; o Jogo troca para o perfil GLB com a tecla X
     carro: structuredClone(PERFIL_CARRO_VERMELHO) as PerfilCarro,
     /** amassados no carro (vermelho e .glb) quando ele bate (vale para os dois estilos; fica fora da memória de cada estilo) */
+    /**
+     * Regiões de bioma (só no estilo retro, com a paleta ligada): o mapa vira manchas de `tamanho` metros, cada uma com um
+     * bioma sorteado da lista pela `chance`. Cada bioma tem cor do chão, árvores, grama e superfície próprias. Para criar
+     * um bioma novo, some uma entrada na lista (ver Biomas.ts). A neve e a rocha continuam vindo da altitude e da encosta.
+     */
+    biomas: {
+        ligado: true,
+        tamanho: 1600,               // m: tamanho aproximado de cada região
+        transicao: 140,              // m: largura da faixa em que dois biomas vizinhos se misturam
+        lista: [
+            {
+                nome: 'campo aberto', chance: 1.0, superficie: 'grama',
+                cor: [0.45, 0.57, 0.22],         // verde vivo de gramado
+                arvores: 0.12, pinheiros: 0.0, tinta: [1, 1, 1, 0],
+                grama: 1.0, moitas: 1.0,
+            },
+            {
+                nome: 'pinheiral', chance: 1.0, superficie: 'grama',
+                cor: [0.30, 0.42, 0.20],         // verde escuro, de sombra de mata
+                arvores: 1.7, pinheiros: 1.0, tinta: [1, 1, 1, 0],
+                grama: 0.3, moitas: 1.0,
+            },
+            {
+                nome: 'bosque de outono', chance: 1.0, superficie: 'outono',
+                cor: [0.62, 0.46, 0.24],         // ocre de folhas secas
+                arvores: 1.0, pinheiros: 0.0, tinta: [1.9, 0.95, 0.35, 0.85],   // so copa larga: pinheiro nao fica laranja
+                grama: 0.5, moitas: 1.0,
+            },
+            {
+                nome: 'deserto', chance: 0.7, superficie: 'deserto',
+                cor: [0.80, 0.70, 0.52],
+                arvores: 0.0, pinheiros: 0.0, tinta: [1, 1, 1, 0],
+                grama: 0.0, moitas: 1.0,
+            },
+            {
+                nome: 'cerrado', chance: 0.8, superficie: 'grama',
+                cor: [0.70, 0.62, 0.30],         // capim seco amarelado (a grama em camadas pega esta cor)
+                arvores: 0.18, pinheiros: 0.0, tinta: [1.05, 1.1, 0.5, 0.5],   // copa larga verde-oliva
+                grama: 1.0, moitas: 0.15,
+            },
+            {
+                nome: 'mata mista', chance: 1.0, superficie: 'grama',
+                cor: [0.38, 0.50, 0.21],         // verde médio
+                arvores: 1.2, pinheiros: 0.5, tinta: [1, 1, 1, 0],
+                grama: 0.6, moitas: 2.0,
+            },
+            {
+                nome: 'pinheiral nevado', chance: 0.6, superficie: 'neve',
+                cor: [0.93, 0.95, 0.98],
+                arvores: 0.45, pinheiros: 1.0, tinta: [1, 1, 1, 0], neveCopa: 0.7,
+                grama: 0.0, moitas: 0.0,
+            },
+        ] as {
+            nome: string; chance: number; superficie: 'grama' | 'outono' | 'deserto' | 'neve'; cor: number[];
+            arvores: number; pinheiros: number; tinta: number[]; grama: number; moitas?: number; neveCopa?: number;
+        }[],
+    },
     amassados: {
         ligado: true,
         forca: 1.0,              // multiplica a profundidade de cada amassado
-        profundidadeMax: 0.3,    // m: o quanto a lataria pode afundar num ponto, somando todas as batidas
+        profundidadeMax: 7,      // m: o quanto a lataria pode afundar num ponto, somando todas as batidas
         velocidadeMinima: 10,    // km/h: batidas mais fracas que isso (na direção do obstáculo) não amassam
     },
     /** interruptores (liga/desliga) do painel; cada chave aqui vira uma linha de switch via `interruptores` em painelCampos.ts */
@@ -268,6 +325,7 @@ export const GAME_CONFIG = {
             largura: 8.0,            // m
             anguloCurva: 40.0,       // graus: quanto a pista pode se desviar da direção geral (0 = reta; acima de 85 é limitado)
             comprimentoCurva: 180.0, // m: distância em que cada curva se desenvolve: maior = curvas mais longas e suaves
+            seguirVales: 2.0,        // pela pista nos vales: 0 = rumo só das curvas (como antes); maior = desvia mais das serras
             larguraTransicao: 40.0,  // m: faixa em volta do platô da pista onde o terreno volta ao relevo natural (maior = pista corta menos os morros)
             // marcações: duas linhas brancas contínuas nas laterais e uma tracejada no centro (só visual)
             marcacoes: true,

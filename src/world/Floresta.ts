@@ -15,6 +15,9 @@ interface DadosChunk {
     posicoes: Float32Array;    // x,y,z de cada árvore
     matrizes: Float32Array;    // matriz 4x4 (coluna-maior) de cada árvore
     escalas: Float32Array;     // sRaio, sAltura de cada árvore (para o raio do tronco na colisão)
+    /** estilo retro com regiões de bioma: 1 + variante do atlas + 4 × bioma de cada árvore (0 = sem bioma: a variante
+     *  sai do hash da posição, como antes). Vai para o shader no elemento [0].w da matriz da instância (ver selecionar) */
+    codigos: Float32Array | null;
 }
 
 /** no estilo retro, o tronco da foto ocupa ~2,5% da largura do cartão (que é metade da altura da árvore) */
@@ -145,6 +148,9 @@ export class Floresta {
         const escalaRuido = 0.035;       // 1/m: tamanho das clareiras
         const limiarClareira = 0.42;
         const pos: number[] = [];
+        const cods: number[] = [];
+        const biomas = terreno.biomas.ativo ? terreno.biomas : null;
+        const mistura = { a: 0, b: 0, t: 0 };
         const mats: number[] = [];
         const esc: number[] = [];
         let count = 0;
@@ -171,6 +177,15 @@ export class Floresta {
                 .rotate(radians(rotZ), Z_AXIS)
                 .scale({ x: sRaio, y: sAltura, z: sRaio });
             mats.push(...m.m);
+            if (biomas) {
+                // o bioma do lugar escolhe a árvore: pinheiro (variantes 0 a 2 do atlas) ou a de copa larga (3), e a tinta
+                const mb = biomas.em(x, z, mistura);
+                const idx = uniformReal(rng, 0, 1) < mb.t ? mb.b : mb.a;
+                const def = biomas.lista[idx];
+                const pinheiro = uniformReal(rng, 0, 1) < (def?.pinheiros ?? 1);
+                const variante = pinheiro ? Math.min(2, Math.floor(uniformReal(rng, 0, 3))) : 3;
+                cods.push(1 + variante + 4 * Math.min(idx, 7));
+            }
             count++;
         };
 
@@ -221,6 +236,7 @@ export class Floresta {
         this.chunks.set(chave, {
             x: x0 + tam * 0.5, z: z0 + tam * 0.5, raio: tam * 0.7072, n: count,
             posicoes: new Float32Array(pos), matrizes: new Float32Array(mats), escalas: new Float32Array(esc),
+            codigos: biomas ? new Float32Array(cods) : null,
         });
         this.quantidade += count;
     }
@@ -242,7 +258,7 @@ export class Floresta {
             const cdx = d.x - pontoRef.x, cdz = d.z - pontoRef.z, lim = alcance + d.raio;
             if (cdx * cdx + cdz * cdz > lim * lim) continue;
 
-            const P = d.posicoes, M = d.matrizes;
+            const P = d.posicoes, M = d.matrizes, C = this.config.opcoes.estiloPS2 ? d.codigos : null;
             for (let i = 0; i < d.n; ++i) {
                 const dx = P[i * 3] - pontoRef.x, dy = P[i * 3 + 1] - pontoRef.y, dz = P[i * 3 + 2] - pontoRef.z;
                 const distSq = dx * dx + dy * dy + dz * dz;
@@ -251,6 +267,7 @@ export class Floresta {
                 const k = this.calcularLOD(distSq, limites);
                 const lote = lotes[k], o = contagem[k] * 16, m = i * 16;   // cópia à mão: subarray criaria um objeto por árvore
                 for (let j = 0; j < 16; ++j) lote[o + j] = M[m + j];
+                if (C) lote[o + 3] = C[i];
                 contagem[k]++;
             }
         }

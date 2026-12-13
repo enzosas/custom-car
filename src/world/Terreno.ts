@@ -8,6 +8,7 @@ import { GAME_CONFIG } from '@/core/config';
 import { PerlinNoise2D, ruidoFractal, ruidoCristas } from './Ruido';
 import type { Estrada } from './Estrada';
 import { avaliarPaleta, COR_GRAMA_PADRAO, COR_GRAMA_PADRAO_PS2, type SaidaPaleta } from './Paleta';
+import { MapaBiomas, novaMistura, novosValores } from './Biomas';
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -15,8 +16,9 @@ export type Vec3 = { x: number; y: number; z: number };
 //   colinas : fractal suave (o "morro" local, comprimentoOnda)
 //   regiao  : ruído de escala enorme (comprimentoRegiao) que separa planícies baixas de terras altas
 //   cristas : ruído "ridged" (picos afiados), que só aparece nas regiões altas e forma as montanhas
-// Os valores abaixo foram medidos: ~55% do mapa fica em planícies/vales, ~26% em morros e ~16% em
-// montanhas, com 99% da área abaixo de 0.27 de inclinação.
+// As cristas usam a faixa toda do ruído "ridged" (picos e vales entre eles), então as serras não viram platôs: só ~3%
+// do mapa fica acima de 90% da altura máxima (antes ~14%, quase tudo plano) e ~10% do que passa da altitude da rocha é plano
+// (antes ~43%).
 const CONTRASTE_COLINAS = 2.2;   // o fractal fica concentrado perto de 0.5; abre a faixa para usar 0..1
 const CONTRASTE_REGIAO = 2.4;
 const NIVEL_BASE = 0.06;         // altura das planícies mais baixas
@@ -25,7 +27,8 @@ const RELEVO_MIN = 0.20;         // amplitude dos morros nas planícies...
 const RELEVO_REGIAO = 0.16;      // ...e quanto ela cresce nas terras altas
 const MONTANHA_INICIO = 0.45;    // a partir de que "altitude regional" as cristas começam a aparecer
 const MONTANHA_PLENA = 0.80;
-const GANHO_CRISTAS = 1.8;
+const CRISTAS_VALE = 0.42;        // valor do ruído das cristas que vira o fundo do vale entre as cristas...
+const CRISTAS_PICO = 0.92;        // ...e o que vira o pico
 const FORCA_MONTANHA = 0.71;     // altura das cristas
 const COMPRIMENTO_REGIAO = 2303;  // m: tamanho das regiões (planície x terras altas)
 const JOELHO = 0.78;             // acima disso o relevo satura suavemente (sem topos achatados)
@@ -87,9 +90,21 @@ export class Terreno {
     /** a pista que molda o terreno (definida pelo WorldBuilder); sem ela o terreno é só o relevo */
     estrada: Estrada | null = null;
 
-    constructor(private config = GAME_CONFIG) { }
+    /** regiões de bioma do estilo retro (ver Biomas.ts) */
+    readonly biomas: MapaBiomas;
+    private misturaTmp = novaMistura();
+    private valoresTmp = novosValores();
 
-    definirSeed(seed: number) { this.perlin = new PerlinNoise2D((seed >>> 0) || 1); }
+    constructor(private config = GAME_CONFIG) { this.biomas = new MapaBiomas(config); }
+
+    definirSeed(seed: number) { this.perlin = new PerlinNoise2D((seed >>> 0) || 1); this.biomas.definirSeed(seed); }
+
+    /** quanto o bioma em (x, z) trata a grama como "de mata" (baixa e rala): 1 - grama do bioma; 0 sem as regiões */
+    fatorMataBioma(x: number, z: number): number {
+        if (!this.biomas.ativo) return 0;
+        const v = this.biomas.valores(this.biomas.em(x, z, this.misturaTmp), this.valoresTmp);
+        return Math.min(1, Math.max(0, 1 - v.grama));
+    }
 
     /** distância entre vértices vizinhos (m) */
     get espacamento() { return this.config.terreno.parametros.espacamento * 0.005; }
@@ -105,7 +120,7 @@ export class Terreno {
         const comp = Math.max(1, p.comprimentoOnda);
         return {
             fColinas: 1 / comp,
-            fCristas: 1 / (comp * 0.7),
+            fCristas: 1 / (comp * 1.8),   // serras largas (~350 m entre cristas)
             fRegiao: 1 / COMPRIMENTO_REGIAO,
             oitavas: limitar(Math.floor(p.oitavas), 1, 8),
             persistencia: p.persistencia,
@@ -122,7 +137,9 @@ export class Terreno {
 
         const mascara = suave(MONTANHA_INICIO, MONTANHA_PLENA, regiao);
         if (mascara > 0) {
-            const cristas = limitar(ruidoCristas(this.perlin, x * q.fCristas + 300, z * q.fCristas + 300, q.oitavas, 0.5) * GANHO_CRISTAS, 0, 1);
+            // o ruído "ridged" fica quase todo entre ~0.45 e ~0.9: esticar essa faixa para 0..1 dá picos e vales de
+            // verdade (antes ele era multiplicado e cortado em 1, e ~70% da serra saturava: um platô na altura máxima)
+            const cristas = suave(CRISTAS_VALE, CRISTAS_PICO, ruidoCristas(this.perlin, x * q.fCristas + 300, z * q.fCristas + 300, q.oitavas, 0.5));
             h += cristas * mascara * FORCA_MONTANHA;
         }
 
@@ -197,7 +214,8 @@ export class Terreno {
         const hx = (this.alturaVertice(x + esp, z, q) - this.alturaVertice(x - esp, z, q)) / (2 * esp);
         const hz = (this.alturaVertice(x, z + esp, q) - this.alturaVertice(x, z - esp, q)) / (2 * esp);
         const ruido = limitar(0.65 * this.manchaEm(x, z) + 0.35 * hash2(Math.round(x / esp), Math.round(z / esp)), -1, 1);
-        avaliarPaleta(p, this.biomaEm(x, z), limitar(hc / q.escala, 0, 1), Math.hypot(hx, hz), ruido, s, this.paletaPS2);
+        const vb = this.paletaPS2 && this.biomas.ativo ? this.biomas.valores(this.biomas.em(x, z, this.misturaTmp), this.valoresTmp) : undefined;
+        avaliarPaleta(p, this.biomaEm(x, z), limitar(hc / q.escala, 0, 1), Math.hypot(hx, hz), ruido, s, this.paletaPS2, vb);
     }
 
     criarAtributosChunk(): AtributosChunk {
@@ -225,6 +243,7 @@ export class Terreno {
         }
 
         const q = this.lerParametros();
+        const regioes = this.biomas.ativo;
         const m = n + 2;
         if (this.alturasTmp.length < m * m) this.alturasTmp = new Float32Array(m * m);
         const H = this.alturasTmp;
@@ -251,12 +270,16 @@ export class Terreno {
 
                 const bioma = this.biomaEm(gx, gz);
                 avaliarPaleta(p, bioma, alt, incl, ruido, s);
-                avaliarPaleta(p, bioma, alt, incl, ruido, s2, true);      // a mesma entrada, com a rampa do estilo PS2
+                // estilo retro com regiões de bioma: a cor do retro, a vegetação e a superfície vêm do bioma do lugar
+                // (o low poly continua com a faixa contínua na cor dele; o terreno é refeito quando o estilo troca)
+                const vb = regioes ? this.biomas.valores(this.biomas.em(gx, gz, this.misturaTmp), this.valoresTmp) : undefined;
+                avaliarPaleta(p, bioma, alt, incl, ruido, s2, true, vb);   // a mesma entrada, com a rampa do estilo PS2
                 const k = j * n + i;
                 at.cor[k * 3] = s.r; at.cor[k * 3 + 1] = s.g; at.cor[k * 3 + 2] = s.b;
                 at.corPS2[k * 3] = s2.r; at.corPS2[k * 3 + 1] = s2.g; at.corPS2[k * 3 + 2] = s2.b;
-                at.veg[k * 2] = s.arvore; at.veg[k * 2 + 1] = s.grama;
-                at.sup[k * 4] = s.rocha; at.sup[k * 4 + 1] = s.neve; at.sup[k * 4 + 2] = s.deserto; at.sup[k * 4 + 3] = s.outono;
+                const v = regioes ? s2 : s;
+                at.veg[k * 2] = v.arvore; at.veg[k * 2 + 1] = v.grama;
+                at.sup[k * 4] = v.rocha; at.sup[k * 4 + 1] = v.neve; at.sup[k * 4 + 2] = v.deserto; at.sup[k * 4 + 3] = v.outono;
             }
         }
     }

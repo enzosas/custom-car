@@ -22,6 +22,9 @@ export function criarUniformsCompartilhados() {
         uFogNear: { value: 500 },     // onde a neblina começa e onde cobre tudo; vêm da atmosfera (atualizarLuz)
         uFogFar: { value: 1500 },
         // brilho da neblina e do céu em volta do sol (ver glslHorizonte em shaders.ts)
+        // tinta da copa de cada bioma (estilo retro, ver glslBiomaArvore): rgb e quanto (0 = a foto como é)
+        uTintaBioma: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 1, 1, 0)) },
+        uNeveCopaBioma: { value: new Float32Array(8) },     // neve nas copas de cada bioma (0..1)
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uSunGlow: { value: new THREE.Vector3(1, 1, 1) },
         uSunGlowAmt: { value: 0 },

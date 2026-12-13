@@ -4,6 +4,10 @@
 // na hora de desenhar. O bioma é um ruído de baixa frequência que desliza a cor do solo entre verde, oliva,
 // dourado, outono, savana e deserto; a altitude e a inclinação levam o solo à rocha e à neve.
 // A mesma função diz quanto de árvore e de grama cada ponto aceita (nada de árvore no deserto, na rocha ou na neve).
+// Com as regiões de bioma do estilo retro (Biomas.ts), a cor do solo, as árvores, a grama e a superfície vêm do bioma
+// do lugar em vez da faixa contínua; a rocha e a neve continuam vindo da altitude e da inclinação.
+
+import type { ValoresBioma } from './Biomas';
 
 export interface ParamPaleta {
     /** false = terreno de uma cor só, como antes (e vegetação em toda parte) */
@@ -69,8 +73,9 @@ export const COR_GRAMA_PADRAO_PS2 = [0.42, 0.55, 0.22];
  * @param incl   inclinação (tangente: 0 = plano, 1 = 45°)
  * @param ruido  variação de cor em [-1, 1] (por vértice)
  * @param ps2    true = as cores do estilo PS2 (mesma lógica, outra rampa); só as cores mudam, nunca a vegetação
+ * @param vb     valores da região de bioma (estilo retro): substituem a faixa contínua no solo, na vegetação e na superfície
  */
-export function avaliarPaleta(p: ParamPaleta, bioma: number, alt: number, incl: number, ruido: number, s: SaidaPaleta, ps2 = false) {
+export function avaliarPaleta(p: ParamPaleta, bioma: number, alt: number, incl: number, ruido: number, s: SaidaPaleta, ps2 = false, vb?: ValoresBioma) {
     if (!p.ativa) {
         const cg = ps2 ? COR_GRAMA_PADRAO_PS2 : COR_GRAMA_PADRAO;
         s.r = cg[0]; s.g = cg[1]; s.b = cg[2];
@@ -85,10 +90,11 @@ export function avaliarPaleta(p: ParamPaleta, bioma: number, alt: number, incl: 
     while (k < rampa.length - 1 && rampa[k][0] < bioma) ++k;
     const a = rampa[k - 1], b = rampa[k];
     const u = limitar((bioma - a[0]) / (b[0] - a[0] || 1), 0, 1);
-    const sr = a[1] + (b[1] - a[1]) * u, sg = a[2] + (b[2] - a[2]) * u, sb = a[3] + (b[3] - a[3]) * u;
+    let sr = a[1] + (b[1] - a[1]) * u, sg = a[2] + (b[2] - a[2]) * u, sb = a[3] + (b[3] - a[3]) * u;
+    if (vb) { sr = vb.cor[0]; sg = vb.cor[1]; sb = vb.cor[2]; }
 
     // rocha: nas encostas íngremes e nas altitudes altas (arenito vermelho no deserto)
-    const des = suave(0.7, 0.9, bioma);
+    const des = vb ? vb.deserto : suave(0.7, 0.9, bioma);
     const roc = ps2 ? ROCHA_PS2 : ROCHA, rocD = ps2 ? ROCHA_DESERTO_PS2 : ROCHA_DESERTO, nv = ps2 ? NEVE_PS2 : NEVE;
     const rr = roc[0] + (rocD[0] - roc[0]) * des;
     const rg = roc[1] + (rocD[1] - roc[1]) * des;
@@ -98,7 +104,9 @@ export function avaliarPaleta(p: ParamPaleta, bioma: number, alt: number, incl: 
     const fRocha = Math.max(rochaInc, rochaAlt);
 
     // neve: no alto, e agarra menos nas encostas íngremes
-    const fNeve = suave(p.altitudeNeve, p.altitudeNeve + 0.06, alt) * (1 - 0.6 * rochaInc);
+    let fNeve = suave(p.altitudeNeve, p.altitudeNeve + 0.06, alt) * (1 - 0.6 * rochaInc);
+    // bioma nevado: neve no chão em qualquer altitude (menos nas encostas íngremes, que ficam na rocha)
+    if (vb && vb.neve > 0) fNeve = Math.max(fNeve, vb.neve * (1 - rochaInc));
 
     let r = sr + (rr - sr) * fRocha, g = sg + (rg - sg) * fRocha, bl = sb + (rb - sb) * fRocha;
     r += (nv[0] - r) * fNeve; g += (nv[1] - g) * fNeve; bl += (nv[2] - bl) * fNeve;
@@ -112,14 +120,14 @@ export function avaliarPaleta(p: ParamPaleta, bioma: number, alt: number, incl: 
     const fAltArvore = 1 - suave(p.altitudeRocha - 0.05, p.altitudeRocha + 0.07, alt);
     const fAltGrama = 1 - suave(p.altitudeRocha, p.altitudeRocha + 0.12, alt);
     // as árvores somem antes de o chão virar areia (o peso `deserto` abaixo passa de 0,4 em 0,74 do bioma)
-    s.arvore = (1 - 0.9 * suave(0.6, 0.84, bioma)) * (1 - suave(0.66, 0.74, bioma)) * fAltArvore * fInc;
-    s.grama = (1 - 0.85 * suave(0.68, 0.88, bioma)) * fAltGrama * fInc;
+    s.arvore = (vb ? vb.arvores : (1 - 0.9 * suave(0.6, 0.84, bioma)) * (1 - suave(0.66, 0.74, bioma))) * fAltArvore * fInc;
+    s.grama = (vb ? vb.grama : (1 - 0.85 * suave(0.68, 0.88, bioma))) * fAltGrama * fInc;
 
     // pesos de superfície: a neve e a rocha vêm direto dos fatores acima; deserto e outono são faixas do ruído de bioma
     // (a mesma região da rampa de cores), e só valem onde não há rocha nem neve por cima
     const cobertura = (1 - fRocha) * (1 - fNeve);
     s.neve = fNeve;
     s.rocha = fRocha * (1 - fNeve);
-    s.deserto = suave(0.68, 0.80, bioma) * cobertura;
-    s.outono = suave(0.50, 0.58, bioma) * (1 - suave(0.64, 0.72, bioma)) * cobertura;
+    s.deserto = (vb ? vb.deserto : suave(0.68, 0.80, bioma)) * cobertura;
+    s.outono = (vb ? vb.outono : suave(0.50, 0.58, bioma) * (1 - suave(0.64, 0.72, bioma))) * cobertura;
 }

@@ -230,14 +230,32 @@ export class Jogo {
      * É também como o carro é colocado na largada (a pista passa pela origem, no sentido +z).
      */
     /** o que a grama em camadas precisa do mundo e do carro (mata, pista, rastro) */
+    /** muda quando as regiões de bioma ou o estilo mudam (a grama em camadas refaz o mapa de mata) */
+    private versaoBiomas(): string {
+        const b = this.config.biomas;
+        return `${this.world.terreno.biomas.ativo ? 1 : 0}|${b.tamanho}|${b.transicao}|${b.lista.map((x) => `${x.chance},${x.grama}`).join(';')}`;
+    }
+
+    /** tinta da copa de cada bioma (cartões e árvore híbrida: ver glslBiomaArvore em shaders.ts) */
+    private atualizarTintaBiomas() {
+        const v = this.uniforms.uTintaBioma.value;
+        const l = this.config.biomas.lista;
+        for (let k = 0; k < v.length; ++k) {
+            const t = l[k]?.tinta;
+            if (t) v[k].set(t[0] ?? 1, t[1] ?? 1, t[2] ?? 1, t[3] ?? 0); else v[k].set(1, 1, 1, 0);
+        }
+        const nv = this.uniforms.uNeveCopaBioma.value;
+        for (let k = 0; k < nv.length; ++k) nv[k] = Math.min(1, Math.max(0, l[k]?.neveCopa ?? 0));
+    }
+
     private fontesGrama(): FontesGrama {
         const w = this.world, a = this.config.arvore.arvores, e = this.config.estrada.estrada, dim = this.config.carro.dimensoes;
         const f = this.veiculo.fisica;
         return {
-            fatorMata: (x, z) => w.floresta.fatorMata(x, z),
+            fatorMata: (x, z) => Math.max(w.floresta.fatorMata(x, z), w.terreno.fatorMataBioma(x, z)),
             distanciaEixo: (x, z) => w.estrada.distanciaEixo(x, z),
             meiaLarguraPista: w.estrada.meiaLargura,
-            versao: `${w.floresta.seedAtual}|${w.seedPista}|${a.tamanhoRegioes}|${a.campoAberto}|${a.bordaRegioes}|${e.largura}|${e.anguloCurva}|${e.comprimentoCurva}`,
+            versao: `${this.versaoBiomas()}|${w.floresta.seedAtual}|${w.seedPista}|${a.tamanhoRegioes}|${a.campoAberto}|${a.bordaRegioes}|${e.largura}|${e.anguloCurva}|${e.comprimentoCurva}`,
             carro: {
                 x: f.position.x, z: f.position.z, yaw: f.yawAngle,
                 largura: Math.max(dim.largura, dim.largurarodas), comprimento: Math.max(dim.comprimento, dim.comprimentorodas + 0.6),
@@ -396,13 +414,16 @@ export class Jogo {
         const opcoesMudou = mudou(c.opcoes, a.opcoes);
         // a geometria da pista reconstrói o terreno; as marcações (só visual) só refazem as faixas
         const geoPista = (e: typeof c.estrada.estrada) => ({
-            largura: e.largura, anguloCurva: e.anguloCurva, comprimentoCurva: e.comprimentoCurva, larguraTransicao: e.larguraTransicao,
+            largura: e.largura, anguloCurva: e.anguloCurva, comprimentoCurva: e.comprimentoCurva, seguirVales: e.seguirVales, larguraTransicao: e.larguraTransicao,
         });
         const marcasPista = (e: typeof c.estrada.estrada) => ({
             marcacoes: e.marcacoes, linhaLargura: e.linhaLargura, linhaMargem: e.linhaMargem, tracoComprimento: e.tracoComprimento, tracoVao: e.tracoVao,
         });
         const terrenoMudou = mudou(c.terreno.parametros, a.terreno.parametros) || mudou(c.terreno.paleta, a.terreno.paleta)
-            || mudou(geoPista(c.estrada.estrada), geoPista(a.estrada.estrada));
+            || mudou(geoPista(c.estrada.estrada), geoPista(a.estrada.estrada))
+            // regiões de bioma (só no retro): mudar a lista ou trocar de estilo com elas ligadas refaz o terreno e a vegetação
+            || mudou(c.biomas, a.biomas)
+            || (c.opcoes.estiloPS2 !== a.opcoes.estiloPS2 && (c.biomas.ligado || a.biomas.ligado));
         if (!terrenoMudou && mudou(marcasPista(c.estrada.estrada), marcasPista(a.estrada.estrada))) this.world.regerarMarcacoes();
 
         if (carroMudou) {
@@ -633,6 +654,7 @@ export class Jogo {
         // a sombra é relativa: a matriz usada na tela depende da posição da câmera, então é refeita todo frame
         this.renderizador.sombra.atualizarParaCamera(this.renderizador.camera.position);
         this.world.atualizarFlorestaLods(this.renderizador.camera.position, false);
+        this.atualizarTintaBiomas();
         this.world.atualizarTexturaChao(this.renderizador.camera.position.x, this.renderizador.camera.position.z,
             this.config.opcoes.escalaTexturaPS2, this.config.opcoes.contrasteGramaPS2, this.config.opcoes.corDetalheGramaPS2,
             this.config.opcoes.contrasteSuperficiesPS2, this.config.opcoes.influenciaCorTerrenoTerraPS2);

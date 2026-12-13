@@ -73,6 +73,14 @@ export class Moitas {
         const esp = at ? tam / at.celulas : 1;
 
         const pos: number[] = [], mats: number[] = [], cores: number[] = [];
+        // regiões de bioma: cada bioma tem a sua quantidade de moitas (a grama alta segue só a grama da paleta)
+        const biomas = this.tipo === 'moitas' && terreno.biomas.ativo ? terreno.biomas : null;
+        const mistura = { a: 0, b: 0, t: 0 };
+        const fatorMoitas = (x: number, z: number) => {
+            if (!biomas) return 1;
+            const m = biomas.em(x, z, mistura), l = biomas.lista;
+            return (l[m.a]?.moitas ?? 1) * (1 - m.t) + (l[m.b]?.moitas ?? 1) * m.t;
+        };
         let count = 0;
         for (let g = 0; g < grupos; ++g) {
             const gx = x0 + uniformReal(rng, 0, tam), gz = z0 + uniformReal(rng, 0, tam);
@@ -87,7 +95,8 @@ export class Moitas {
                 if (at) {
                     // só onde a paleta põe vegetação (nada em areia, rocha e neve)
                     const veg = amostrarGrade(at.veg, 2, 1, at.celulas, esp, cx, cz, x, z);
-                    if (veg < 0.3 || sorteio > veg) continue;
+                    if (veg < 0.3) continue;
+                    if (sorteio > veg * fatorMoitas(x, z)) continue;
                     // a cor da paleta do estilo retro (as moitas só existem nele): a mesma que o chão desenha ali
                     cores.push(amostrarGrade(at.corPS2, 3, 0, at.celulas, esp, cx, cz, x, z),
                         amostrarGrade(at.corPS2, 3, 1, at.celulas, esp, cx, cz, x, z),
