@@ -22,6 +22,8 @@ interface Props {
 }
 
 const titulos = ABAS.map((a) => a.titulo);
+// no celular o menu tem duas colunas estreitas: o " config" sai do nome para caber
+const titulosCurtos = titulos.map((t) => t.replace(/ config/, ''));
 
 function ConfigPanelBase({ jogoRef, isMobile, abertoMobile, revisao }: Props) {
     const [abaAtiva, setAbaAtiva] = useState(0);
@@ -180,7 +182,7 @@ function ConfigPanelBase({ jogoRef, isMobile, abertoMobile, revisao }: Props) {
             <div className={`painel-config-root${aberto ? ' open' : ''}`}>
                 <TabMenu
                     className="painel-col-menu"
-                    titulos={titulos} ativa={abaAtiva} modo={modo} config={GAME_CONFIG}
+                    titulos={titulosCurtos} curto ativa={abaAtiva} modo={modo} config={GAME_CONFIG}
                     onSelecionar={selecionar} onAlterado={aoAlterar}
                 />
                 <div ref={colunaRef} className={`painel-col-sliders glass-panel${modoReset ? ' reset-ativo' : ''}`}>{campos}</div>

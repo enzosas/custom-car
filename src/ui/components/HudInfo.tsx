@@ -12,6 +12,7 @@ const TECLAS: [string, string][] = [
     ['Q', 'wireframe'],
     ['R', 'voltar para a pista'],
     ['L', 'faróis'],
+    ['M', 'som'],
     ['SHIFT', 'agachar/pular'],
     ['ESPAÇO', 'freio de mão'],
     ['botão direito', 'câmara'],

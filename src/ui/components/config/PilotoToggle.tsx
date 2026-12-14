@@ -10,9 +10,11 @@ interface Props {
     /** cursor do teclado neste botão; `acionar` muda a cada L (liga/desliga) */
     cursor?: boolean;
     acionar?: number;
+    /** rótulo curto (menu do celular, em duas colunas) */
+    curto?: boolean;
 }
 
-export function PilotoToggle({ config, modo, onAlterado, cursor = false, acionar = 0 }: Props) {
+export function PilotoToggle({ config, modo, onAlterado, cursor = false, acionar = 0, curto = false }: Props) {
     const [ligado, setLigado] = useState(config.pilotoAutomaticoOn);
 
     const alternar = () => {
@@ -23,5 +25,5 @@ export function PilotoToggle({ config, modo, onAlterado, cursor = false, acionar
 
     useSinal(acionar, cursor, alternar);
 
-    return <TabButton texto={`piloto auto: ${ligado ? 'on' : 'off'}`} modo={modo} cursor={cursor} onClick={alternar} />;
+    return <TabButton texto={`${curto ? 'auto' : 'piloto auto'}: ${ligado ? 'on' : 'off'}`} modo={modo} cursor={cursor} onClick={alternar} />;
 }

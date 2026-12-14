@@ -195,6 +195,7 @@ export const ABAS: AbaDef[] = [
         interruptores: [
           { nome: 'autoCentrarVerticalmente', rotulo: 'auto-centrar verticalmente' },
           { nome: 'seguirChassi', rotulo: 'seguir o chassi (suspensao)' },
+          { nome: 'voltarParaTraseira', rotulo: 'voltar para a traseira do carro' },
         ],
       },
     ]
@@ -225,48 +226,6 @@ export const ABAS: AbaDef[] = [
           { nome: 'transicao', apresentacao: 'largura da transicao', unidade: 'm', tipo: 'float', min: 1 },
         ],
         interruptores: [{ nome: 'ligado', rotulo: 'regioes de bioma (cada regiao com chao, arvores e grama proprios)' }],
-      },
-      {
-        titulo: 'bioma: campo aberto', caminho: ['biomas', 'lista', '0'], aplicarAoSoltar: true, somenteRetro: true, campos: [
-          { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
-          { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-        ],
-      },
-      {
-        titulo: 'bioma: pinheiral', caminho: ['biomas', 'lista', '1'], aplicarAoSoltar: true, somenteRetro: true, campos: [
-          { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
-          { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-        ],
-      },
-      {
-        titulo: 'bioma: bosque de outono', caminho: ['biomas', 'lista', '2'], aplicarAoSoltar: true, somenteRetro: true, campos: [
-          { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
-          { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-        ],
-      },
-      {
-        titulo: 'bioma: deserto', caminho: ['biomas', 'lista', '3'], aplicarAoSoltar: true, somenteRetro: true, campos: [
-          { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
-          { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-        ],
-      },
-      {
-        titulo: 'bioma: cerrado', caminho: ['biomas', 'lista', '4'], aplicarAoSoltar: true, somenteRetro: true, campos: [
-          { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
-          { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-        ],
-      },
-      {
-        titulo: 'bioma: mata mista', caminho: ['biomas', 'lista', '5'], aplicarAoSoltar: true, somenteRetro: true, campos: [
-          { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
-          { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-        ],
-      },
-      {
-        titulo: 'bioma: pinheiral nevado', caminho: ['biomas', 'lista', '6'], aplicarAoSoltar: true, somenteRetro: true, campos: [
-          { nome: 'chance', apresentacao: 'chance de aparecer', tipo: 'float', min: 0 },
-          { nome: 'arvores', apresentacao: 'arvores', percentual: true, tipo: 'float', min: 0, max: 3 },
-        ],
       },
       {
         titulo: 'folhas do outono', caminho: ['terreno', 'folhas'], somenteRetro: true, campos: [
@@ -451,6 +410,19 @@ export const ABAS: AbaDef[] = [
       {
         titulo: 'chao', caminho: ['opcoes'], somenteRetro: true, campos: [
         ]
+      },
+    ]
+  },
+  {
+    titulo: 'som config', secoes: [
+      {
+        titulo: 'som', caminho: ['som'], campos: [
+          { nome: 'volume', apresentacao: 'volume', percentual: true, tipo: 'float', min: 0 },
+          { nome: 'motor', apresentacao: 'motor', percentual: true, tipo: 'float', min: 0 },
+          { nome: 'pneus', apresentacao: 'pneus', percentual: true, tipo: 'float', min: 0 },
+          { nome: 'ambiente', apresentacao: 'vento e grilos', percentual: true, tipo: 'float', min: 0 },
+        ],
+        interruptores: [{ nome: 'ligado', rotulo: 'som ligado (M liga e desliga)' }],
       },
     ]
   },

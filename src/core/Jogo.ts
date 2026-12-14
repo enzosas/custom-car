@@ -22,6 +22,7 @@ import { calcularAtmosfera, criarAtmosfera, type PerfilAtmosferaPS2 } from '@/gr
 import { WorldBuilder } from '@/world/WorldBuilder';
 import { gerarGeometriaTufo } from '@/world/Grama';
 import { liberarTexturasPS2 } from '@/graphics/texturasPS2';
+import { Som } from '@/audio/Som';
 import {
     criarUniformsCompartilhados,
     criarMaterialPrincipal,
@@ -98,6 +99,7 @@ export class Jogo {
 
     private carro!: CarroVisual;
     private efeitos!: EfeitosDrift;
+    private readonly som = new Som();
     private readonly controle: ControleJogador;
 
     private wireframe = false;
@@ -553,6 +555,7 @@ export class Jogo {
         }
         if (Entrada.teclaUmaVez('KeyR')) this.reposicionarCarro();
         if (Entrada.teclaUmaVez('KeyL')) this.carro.farois.alternar();
+        if (Entrada.teclaUmaVez('KeyM')) this.config.som.ligado = !this.config.som.ligado;
         if (Entrada.teclaUmaVez('F9')) this.monitor.alternar();
 
         const { throttle, steer, handbrake, carregandoPulo } = this.controle.ler(this.veiculo, this.world.estrada, this.mouseSobreUI);
@@ -578,6 +581,15 @@ export class Jogo {
         { const pc = this.veiculo.getPosicao(); this.world.atualizarChunks(pc.x, pc.z); }
         mon.marca('mundo');
         this.efeitos.atualizar(deltaTime);
+        {
+            const f = this.veiculo.fisica, pc = this.veiculo.getPosicao();
+            this.som.atualizar(deltaTime, {
+                velocidade: f.forwardSpeed, velocidadeMax: this.config.carro.fisica.velMaxKmh / 3.6, acelerador: throttle,
+                drift: f.derrapando ? 0.3 + 0.7 * (f.intensidadeDrift - 0.2) / 0.3 : 0,
+                noAsfalto: this.world.estrada.estaNoAsfalto(pc.x, pc.z), noAr: this.veiculo.estaNoAr(),
+                batida: this.veiculo.lerBatida(), noite: this.atm.noite,
+            });
+        }
 
         if (this.painelAlterado) {
             this.painelAlterado = false;
@@ -719,6 +731,7 @@ export class Jogo {
         this.rodando = false;
         cancelAnimationFrame(this.rafId);
         Entrada.parar();
+        this.som.dispose();
 
         this.world.dispose();   // materiais e texturas das máscaras da pista (as geometrias o traverse abaixo cuida)
         this.renderizador.scene.traverse((o: any) => {

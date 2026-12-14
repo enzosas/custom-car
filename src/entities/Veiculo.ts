@@ -236,6 +236,10 @@ export class Veiculo {
      * física), e a velocidade perdida na direção do obstáculo, em m/s
      */
     readonly impactos: { x: number; z: number; nx: number; nz: number; vel: number }[] = [];
+    /** m/s: a batida mais forte desde a última leitura do som (ver lerBatida) */
+    private batidaSom = 0;
+    /** devolve a batida mais forte desde a última chamada e zera */
+    lerBatida() { const b = this.batidaSom; this.batidaSom = 0; return b; }
     /** muda a cada reposicionamento (R): o visual conserta os amassados */
     reparos = 0;
 
@@ -275,6 +279,7 @@ export class Veiculo {
                 f.position = v3(f.position.x - wx * pen, f.position.y, f.position.z - wz * pen);
                 const vn = f.velocity.x * wx + f.velocity.z * wz;
                 if (vn > 0 && this.impactos.length < 32) this.impactos.push({ x: cx, z: cz, nx, nz, vel: vn });
+                if (vn > this.batidaSom) this.batidaSom = vn;
                 if (vn > 0) {
                     const k = vn * (1 + quique);
                     f.velocity = v3(f.velocity.x - wx * k, f.velocity.y, f.velocity.z - wz * k);

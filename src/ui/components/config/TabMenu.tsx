@@ -15,15 +15,17 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> {
     cursor?: number;
     /** muda a cada L no botão do piloto automático */
     acionarPiloto?: number;
+    /** rótulo curto no botão do piloto automático */
+    curto?: boolean;
 }
 
-export function TabMenu({ titulos, ativa, modo, config, onSelecionar, onAlterado, cursor = -1, acionarPiloto = 0, ...divProps }: Props) {
+export function TabMenu({ titulos, ativa, modo, config, onSelecionar, onAlterado, cursor = -1, acionarPiloto = 0, curto = false, ...divProps }: Props) {
     return (
         <div {...divProps}>
             {titulos.map((t, i) => (
                 <TabButton key={t} texto={t} modo={modo} ativo={i === ativa} cursor={i === cursor} onClick={() => onSelecionar(i)} />
             ))}
-            <PilotoToggle config={config} modo={modo} onAlterado={onAlterado} cursor={cursor === titulos.length} acionar={acionarPiloto} />
+            <PilotoToggle config={config} modo={modo} onAlterado={onAlterado} cursor={cursor === titulos.length} acionar={acionarPiloto} curto={curto} />
         </div>
     );
 }

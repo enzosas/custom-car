@@ -163,6 +163,14 @@ export const GAME_CONFIG = {
         profundidadeMax: 7,      // m: o quanto a lataria pode afundar num ponto, somando todas as batidas
         velocidadeMinima: 10,    // km/h: batidas mais fracas que isso (na direção do obstáculo) não amassam
     },
+    /** sons (sintetizados, ver Som.ts); M liga e desliga */
+    som: {
+        ligado: true,
+        volume: 0.25,
+        motor: 0.0,              // volume do motor
+        pneus: 0.5,              // pneus cantando e rodando na terra
+        ambiente: 0.25,          // vento e grilos à noite
+    },
     /** faróis do carro (estilo retro): iluminam o chão, a grama e as árvores à frente; L acende e apaga */
     farois: {
         automatico: true,        // acendem sozinhos quando o sol baixa
@@ -426,6 +434,7 @@ export const GAME_CONFIG = {
             offsetYaw: 0.0,          // graus: gira a câmera em órbita em volta do carro (positivo = para a direita do carro)
             offsetRoll: 0.0,         // graus: inclina o horizonte (positivo = câmera inclina para a direita)
             seguirChassi: false,     // true = a câmera acompanha a carroceria (afunda, inclina e rola com a suspensão)
+            voltarParaTraseira: true, // true = a câmera gira sozinha até ficar atrás do carro; false = só o mouse gira
         }
     },
     pilotoAutomatico: {

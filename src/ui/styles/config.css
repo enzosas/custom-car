@@ -20,17 +20,17 @@
 }
 
 .painel-config-root {
-    --fonte: 15px;
-    --fonte-celula: 14px;
+    --fonte: 18px;
+    --fonte-celula: 16.5px;
     --btn-h: 46px;
     --btn-escala: 0.9;
-    --info-h: 26px;
-    --campo-h: 28px;
-    --secao-h: 38px;
+    --info-h: 30px;
+    --campo-h: 36px;
+    --secao-h: 42px;
     --secao-mt: 10px;
-    --switch-h: 30px;
+    --switch-h: 38px;
     --celula-min: 76px;
-    --unidade-w: 44px;
+    --unidade-w: 40px;
     --amostra-h: 14px;
     --reset-d: 34px;
 }
@@ -51,6 +51,8 @@
 .painel-btn .rotulo {
     font-family: Arial, Helvetica, sans-serif;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: bold;
     padding-left: 16px;
 }
@@ -207,27 +209,30 @@
 }
 
 .painel-col-menu {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
+    flex: 1.15;
+    /* duas colunas de botões: cabem todas as abas sem rolar */
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
     gap: 10px;
+    padding-right: 4px;
     pointer-events: none;
     overflow-y: auto;
     touch-action: pan-y;
 }
 
 .painel-col-sliders {
-    flex: 1.5;
+    flex: 2.3;
     display: flex;
     flex-direction: column;
-    padding: 15px 25px;
+    padding: 12px 20px 20px;
     pointer-events: none;
     overflow-y: auto;
     touch-action: pan-y;
 }
 
 .painel-col-vazia {
-    flex: 1.5;
+    flex: 1;
     pointer-events: none;
 }
 
@@ -237,16 +242,24 @@
         padding-bottom: 110px;
     }
 
+    .painel-config-root {
+        gap: 14px;
+        padding: 16px 16px 110px;
+    }
+
+    .painel-config-root {
+        --btn-h: 42px;
+    }
+
     .painel-col-menu {
-        flex: unset;
-        flex-direction: row;
-        flex-wrap: wrap;
-        height: 25%;
+        flex: 0 0 auto;
+        max-height: 34%;
     }
 
     .painel-col-sliders {
-        flex: unset;
-        height: 40%;
+        flex: 0 0 auto;
+        height: 42%;
+        padding: 8px 18px 16px;
     }
 
     .painel-col-vazia {
@@ -609,4 +622,31 @@
 
 @media (prefers-reduced-motion: reduce) {
     .painel-btn.nav-cursor { transition: none; }
+}
+
+
+/* celular: sem barras de rolagem nativas (a lista rola pelo toque) e o menu some suavemente na borda de baixo quando
+   tem mais botões abaixo, em vez de cortar um botão ao meio */
+.painel-col-menu,
+.painel-col-sliders {
+    scrollbar-width: none;
+}
+
+.painel-col-menu::-webkit-scrollbar,
+.painel-col-sliders::-webkit-scrollbar {
+    display: none;
+}
+
+.painel-col-menu {
+    padding-bottom: 14px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+
+.painel-col-menu .painel-btn {
+    justify-content: center;
+}
+
+.painel-col-menu .painel-btn .rotulo {
+    padding-left: 6px;
 }

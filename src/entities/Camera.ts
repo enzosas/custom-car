@@ -82,7 +82,7 @@ export class CameraJogo {
         } else {
             this.estavaArrastando = false;
             const velocidadeMinimaAlinhamento = 2.1;   // m/s
-            if (Math.abs(velocidadeCarro) > velocidadeMinimaAlinhamento) {
+            if (this.config.camera.parametros.voltarParaTraseira !== false && Math.abs(velocidadeCarro) > velocidadeMinimaAlinhamento) {
                 const diffYaw = normalizarAngulo(targetYaw - this.anguloCameraYaw);
                 this.anguloCameraYaw += diffYaw * lerpFactorDt(this.taxaRetornoOrbita, dt60);
             }

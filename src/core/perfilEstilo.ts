@@ -8,7 +8,7 @@ import type { GAME_CONFIG } from './config';
 type Config = typeof GAME_CONFIG;
 type Registro = Record<string, unknown>;
 
-const FORA_DO_PERFIL = { raiz: ['carro', 'pilotoAutomaticoOn', 'amassados'], opcoes: ['estiloPS2', 'rodasVisiveis'] };
+const FORA_DO_PERFIL = { raiz: ['carro', 'pilotoAutomaticoOn', 'amassados', 'som'], opcoes: ['estiloPS2', 'rodasVisiveis'] };
 
 /** cópia independente das configurações que pertencem ao estilo gráfico */
 export function tirarPerfilEstilo(cfg: Config): Registro {
