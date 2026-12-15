@@ -24,10 +24,10 @@ interface Predefinicao {
 }
 
 const PREDEFINICOES: Record<number, Predefinicao> = {
-    1: { qualidadeSombra: 1, alcanceSombra: 150, camadas: 8, alcanceGrama: 80, alcanceGramaAlta: 60, alcanceMoitas: 120 },
-    2: { qualidadeSombra: 2, alcanceSombra: 220, camadas: 16, alcanceGrama: 150, alcanceGramaAlta: 100, alcanceMoitas: 200 },
-    3: { qualidadeSombra: 2, alcanceSombra: 300, camadas: 24, alcanceGrama: 250, alcanceGramaAlta: 150, alcanceMoitas: 300 },
-    4: { qualidadeSombra: 3, alcanceSombra: 300, camadas: 32, alcanceGrama: 250, alcanceGramaAlta: 150, alcanceMoitas: 300 },
+    1: { qualidadeSombra: 1, alcanceSombra: 120, camadas: 8, alcanceGrama: 80, alcanceGramaAlta: 60, alcanceMoitas: 120 },
+    2: { qualidadeSombra: 1, alcanceSombra: 160, camadas: 16, alcanceGrama: 150, alcanceGramaAlta: 100, alcanceMoitas: 200 },
+    3: { qualidadeSombra: 1, alcanceSombra: 200, camadas: 24, alcanceGrama: 250, alcanceGramaAlta: 150, alcanceMoitas: 300 },
+    4: { qualidadeSombra: 2, alcanceSombra: 300, camadas: 32, alcanceGrama: 250, alcanceGramaAlta: 150, alcanceMoitas: 300 },
 };
 
 /** escreve os campos do nível (1 a 4) em `cfg` (e em `espelho`, a cópia usada para saber o que o painel mudou) */

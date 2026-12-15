@@ -7,10 +7,17 @@
 
 import type * as THREE from 'three';
 
-interface Consulta { q: WebGLQuery; nome: string }
+interface Consulta { q: WebGLQuery; nome: string; fase: number }
 interface Acumulado { soma: number; n: number }
 
 const INTERVALO_MS = 500;
+
+// Teste de gargalo (F7): a mesma cena desenhada em três tamanhos de área. O custo dos vértices não depende de quantos
+// pixels a imagem tem; o dos pixels é proporcional a eles. Comparando os tempos de placa de vídeo dá para separar os dois.
+/** fração da largura e da altura da área de desenho em cada fase: cheia, metade (1/4 dos pixels) e quase nada */
+const ESCALAS_TESTE = [1, 0.5, 0.02];
+const QUADROS_ESPERA = 12;      // quadros no começo de cada fase que não entram na conta (a placa ainda termina a anterior)
+const QUADROS_FASE = 50;        // quadros por fase
 
 export class PainelDesempenho {
     ligado = false;
@@ -41,6 +48,12 @@ export class PainelDesempenho {
     private chamadas = 0;
     private triangulos = 0;
     private ultimoTexto = 0;
+
+    /** teste de gargalo em andamento: fase atual, quadros na fase e os tempos de cada passada em cada fase */
+    private teste: { fase: number; quadros: number; amostras: Map<string, number[]>[]; sobra: number } | null = null;
+    private resultadoTeste: string[] = [];
+    /** fração da largura e da altura em que a cena deve ser desenhada agora (1 fora do teste) */
+    get escalaTeste(): number { return this.teste && this.teste.fase < ESCALAS_TESTE.length ? ESCALAS_TESTE[this.teste.fase] : 1; }
 
     constructor(renderer: THREE.WebGLRenderer) {
         const gl = renderer.getContext();
@@ -78,7 +91,10 @@ export class PainelDesempenho {
         const q = this.livres.pop() ?? this.gl.createQuery();
         if (!q) return;
         this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
-        this.aberta = { q, nome };
+        // passadas do teste só contam depois dos quadros de espera da fase
+        const t = this.teste;
+        const fase = t && t.fase < ESCALAS_TESTE.length && t.quadros >= QUADROS_ESPERA ? t.fase : -1;
+        this.aberta = { q, nome, fase };
     }
 
     fimPasse() {
@@ -90,7 +106,31 @@ export class PainelDesempenho {
 
     /** fim do quadro: intervalo desde o anterior, etapas de CPU e o que a cena desenhou */
     /** chamar a cada quadro: recolhe os tempos de placa de vídeo que já ficaram prontos */
-    recolher() { if (this.ligado || this.medindo || this.pendentes.length) this.lerConsultas(); }
+    recolher() {
+        if (this.ligado || this.medindo || this.pendentes.length) this.lerConsultas();
+        this.avancarTeste();
+    }
+
+    /** começa o teste de gargalo (liga o painel, se estiver escondido) */
+    iniciarTeste() {
+        if (!this.ext) { this.resultadoTeste = ['teste de gargalo: o navegador nao deixa medir a placa de video']; if (!this.ligado) this.alternar(); return; }
+        if (!this.ligado) this.alternar();
+        this.teste = { fase: 0, quadros: 0, amostras: ESCALAS_TESTE.map(() => new Map()), sobra: 0 };
+        this.resultadoTeste = ['teste de gargalo: medindo (a imagem encolhe por uns segundos)...'];
+    }
+
+    private avancarTeste() {
+        const t = this.teste;
+        if (!t) return;
+        if (t.fase < ESCALAS_TESTE.length) {
+            if (++t.quadros >= QUADROS_FASE) { t.fase++; t.quadros = 0; }
+            return;
+        }
+        // depois da última fase, espera as últimas consultas chegarem
+        if (++t.sobra < 20) return;
+        this.teste = null;
+        this.resultadoTeste = resultadoGargalo(t.amostras);
+    }
 
     quadro(dtMs: number, etapas: [string, number][], info: { calls: number; triangles: number }, extras: string[]) {
         if (!this.ligado) return;
@@ -143,6 +183,7 @@ export class PainelDesempenho {
 
         linhas.push('', `cena: ${this.chamadas} desenhos, ${(this.triangulos / 1000).toFixed(0)} mil triangulos`);
         for (const e of extras) linhas.push(e);
+        if (this.resultadoTeste.length) linhas.push('', ...this.resultadoTeste);
         if (media > 0 && this.ext && this.gpu.size > 0) {
             const gargalo = totalGpu > totalCpu ? 'placa de video' : 'processador';
             linhas.push('', `gargalo provavel: ${gargalo}`);
@@ -163,6 +204,12 @@ export class PainelDesempenho {
             this.livres.push(c.q);
             if (disjunto) continue;
             const ms = ns / 1e6;
+            if (c.fase >= 0 && this.teste) {
+                const m = this.teste.amostras[c.fase];
+                const l = m.get(c.nome);
+                if (l) l.push(ms); else m.set(c.nome, [ms]);
+            }
+            if (c.fase >= 0 || (this.teste && this.teste.fase < ESCALAS_TESTE.length)) continue;   // tempos do teste não entram na média
             if (this.ligado) somar(this.gpu, c.nome, ms);
             const m = this.mediaGpu.get(c.nome);
             this.mediaGpu.set(c.nome, m === undefined ? ms : m * 0.85 + ms * 0.15);
@@ -179,6 +226,43 @@ export class PainelDesempenho {
         this.el?.remove();
         if (this.gl) for (const q of [...this.livres, ...this.pendentes.map((c) => c.q)]) this.gl.deleteQuery(q);
     }
+}
+
+function mediana(v: number[] | undefined): number | null {
+    if (!v || v.length < 5) return null;
+    const o = [...v].sort((a, b) => a - b);
+    return o[o.length >> 1];
+}
+
+/**
+ * Separa o tempo de cada passada em vértices e pixels. Com a área quase zerada sobra o custo que não depende de pixels
+ * (vértices e montagem dos triângulos); o resto do tempo com a área cheia é o dos pixels. A fase com 1/4 dos pixels
+ * confere se o custo dos pixels é mesmo proporcional (se não for, a conta é aproximada).
+ */
+function resultadoGargalo(amostras: Map<string, number[]>[]): string[] {
+    const linhas = ['teste de gargalo (placa de video, ms)'];
+    const nomes = new Set<string>();
+    for (const m of amostras) for (const k of m.keys()) nomes.add(k);
+    let vTotal = 0, pTotal = 0;
+    for (const nome of nomes) {
+        const cheia = mediana(amostras[0].get(nome)), quarto = mediana(amostras[1].get(nome)), nada = mediana(amostras[2].get(nome));
+        if (cheia === null || nada === null) { linhas.push(`  ${nome}: poucas amostras`); continue; }
+        const vert = Math.min(nada, cheia), pix = Math.max(0, cheia - vert);
+        vTotal += vert; pTotal += pix;
+        const pct = cheia > 0 ? Math.round(100 * vert / cheia) : 0;
+        linhas.push(`  ${nome.padEnd(8)}${cheia.toFixed(2).padStart(6)} = vertices ${vert.toFixed(2)} + pixels ${pix.toFixed(2)}  (${pct}% vertices)`);
+        if (quarto !== null && pix > 0.3) {
+            const esperado = vert + pix / 4;
+            if (Math.abs(quarto - esperado) > Math.max(0.3, 0.25 * pix)) linhas.push(`    (1/4 dos pixels deu ${quarto.toFixed(2)}, esperado ${esperado.toFixed(2)}: conta aproximada)`);
+        }
+    }
+    const total = vTotal + pTotal;
+    if (total > 0) {
+        const pct = Math.round(100 * vTotal / total);
+        const qual = pct >= 60 ? 'vertices (geometria)' : pct <= 40 ? 'pixels (fragment)' : 'dividido entre vertices e pixels';
+        linhas.push(`  gargalo da placa: ${qual}, ${pct}% vertices`);
+    }
+    return linhas;
 }
 
 function somar(m: Map<string, Acumulado>, nome: string, v: number) {

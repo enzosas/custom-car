@@ -184,9 +184,9 @@ export const GAME_CONFIG = {
         /** qualidade gráfica: 0 = automática (desce e sobe sozinha para segurar 60 fps), 1 baixa, 2 media, 3 alta, 4 ultra */
         qualidade: 0,
         /** sombras: meia largura da área com sombra em volta do carro (m); mais = vai mais longe, menos nítida */
-        alcanceSombra: 300,
+        alcanceSombra: 200,
         /** sombras: resolução do mapa (1 = 1024, 2 = 2048, 3 = 4096, 4 = 8192); mais = mais nítida e mais pesada */
-        qualidadeSombra: 2,
+        qualidadeSombra: 1,
         /** false = low poly (padrão); true = visual de PS2 (GT4). Alterna também com a tecla G */
         estiloPS2: true,
         /** estilo PS2: altura interna fixa do desenho, em pixels (o PS2 fazia 480 linhas; o padrão aqui é 360); o navegador amplia com filtro bilinear */

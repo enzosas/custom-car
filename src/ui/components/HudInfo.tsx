@@ -14,6 +14,7 @@ const TECLAS: [string, string][] = [
     ['L', 'faróis'],
     ['M', 'som'],
     ['F8', 'desempenho'],
+    ['F7', 'teste de gargalo'],
     ['SHIFT', 'agachar/pular'],
     ['ESPAÇO', 'freio de mão'],
     ['botão direito', 'câmara'],

@@ -129,6 +129,7 @@ export class Jogo {
     private fps = { t: 0, n: 0, v: 0 };
     private readonly monitor = new MonitorEngasgos();
     private painelDesempenho: PainelDesempenho | null = null;
+    private readonly tamTeste = new THREE.Vector2();
     private readonly controleQualidade = new ControleQualidade();
     /** nível de qualidade escrito no config por último (1 a 4) */
     private nivelAplicado = -1;
@@ -499,6 +500,10 @@ export class Jogo {
         this.world.modoSombra(true, p.x, p.z);
 
         const r = this.renderizador.renderer;
+        // teste de gargalo (F7): o mapa de sombra também é desenhado numa área menor
+        const escTeste = this.painelDesempenho?.escalaTeste ?? 1;
+        const alvoSombra = this.renderizador.sombra.alvo;
+        if (escTeste !== 1) alvoSombra.viewport.set(0, 0, Math.max(1, Math.round(alvoSombra.width * escTeste)), Math.max(1, Math.round(alvoSombra.height * escTeste)));
         r.setRenderTarget(this.renderizador.sombra.alvo);
         r.clear(true, true, false);
 
@@ -519,6 +524,7 @@ export class Jogo {
         r.autoClear = autoClear;
         cam.layers.mask = mascara;
         this.renderizador.scene.overrideMaterial = null;
+        if (escTeste !== 1) alvoSombra.viewport.set(0, 0, alvoSombra.width, alvoSombra.height);
         r.setRenderTarget(null);
 
         this.world.modoSombra(false, p.x, p.z);
@@ -569,6 +575,11 @@ export class Jogo {
         if (Entrada.teclaUmaVez('KeyL')) this.carro.farois.alternar();
         if (Entrada.teclaUmaVez('KeyM')) this.config.som.ligado = !this.config.som.ligado;
         if (Entrada.teclaUmaVez('F9')) this.monitor.alternar();
+        if (Entrada.teclaUmaVez('F7')) {
+            this.painelDesempenho ??= new PainelDesempenho(this.renderizador.renderer);
+            this.painelDesempenho.iniciarTeste();
+            this.monitor.coletar = this.painelDesempenho.ligado;
+        }
         if (Entrada.teclaUmaVez('F8')) {
             this.painelDesempenho ??= new PainelDesempenho(this.renderizador.renderer);
             this.painelDesempenho.alternar();
@@ -713,9 +724,16 @@ export class Jogo {
         mon.marca('efeitos');
 
         this.renderizador.renderer.setRenderTarget(null);
+        // teste de gargalo (F7): a cena inteira desenhada numa área menor (mesmos triângulos, menos pixels)
+        const escCena = this.painelDesempenho?.escalaTeste ?? 1;
+        if (escCena !== 1) {
+            const r = this.renderizador.renderer, tam = r.getSize(this.tamTeste);
+            r.setViewport(0, 0, Math.max(1 / r.getPixelRatio(), tam.x * escCena), Math.max(1 / r.getPixelRatio(), tam.y * escCena));
+        }
         this.painelDesempenho?.inicioPasse('cena');
         this.renderizador.render();
         this.painelDesempenho?.fimPasse();
+        if (escCena !== 1) { const r = this.renderizador.renderer, tam = r.getSize(this.tamTeste); r.setViewport(0, 0, tam.x, tam.y); }
         mon.marca('desenho');
         this.atualizarHud(thisTime);
         if (mon.ligado) {

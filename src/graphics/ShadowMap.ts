@@ -87,7 +87,7 @@ export class ShadowMap {
     private criarAlvo(w: number, h: number): THREE.WebGLRenderTarget {
         const depth = new THREE.DepthTexture(w, h);
         depth.format = THREE.DepthFormat;
-        depth.type = THREE.UnsignedIntType;
+        depth.type = THREE.UnsignedShortType;   // 16 bits: metade do tráfego de memória; passo de ~6 mm em 400 m, bem abaixo do bias
         depth.minFilter = THREE.NearestFilter;   // WebGL2 não filtra textura de profundidade sem compare
         depth.magFilter = THREE.NearestFilter;
         depth.wrapS = THREE.ClampToEdgeWrapping;
