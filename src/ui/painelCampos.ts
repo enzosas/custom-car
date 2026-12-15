@@ -57,6 +57,8 @@ export interface SecaoDef {
   amostra?: AmostraHSV;
   /** mostra, logo abaixo do título, a linha com os dois botões "low poly" e "retro" (escolhe opcoes.estiloPS2) */
   seletorEstilo?: boolean;
+  /** linha de botões lado a lado que grava um número em `chave` (ex.: a qualidade gráfica) */
+  seletor?: { chave: string; opcoes: string[] };
   /** o jogo só recebe o novo valor quando o arrasto termina (para ajustes caros, como reconstruir o terreno) */
   aplicarAoSoltar?: boolean;
   /** a seção só aparece no estilo retro (no low poly ela não teria efeito) */
@@ -79,7 +81,7 @@ function filtrarAba(aba: AbaDef, retro: boolean): SecaoDef[] {
       .map((c) => (retro && c.apresentacaoRetro ? { ...c, apresentacao: c.apresentacaoRetro } : c));
     const interruptores = s.interruptores?.filter((i) => vale(i.estilo));
     // seção que ficou sem nada para mostrar some
-    if (!campos.length && !interruptores?.length && !s.botoes?.length && !s.seletorEstilo) continue;
+    if (!campos.length && !interruptores?.length && !s.botoes?.length && !s.seletorEstilo && !s.seletor) continue;
     out.push({ ...s, campos, interruptores });
   }
   return out;
@@ -315,6 +317,8 @@ export const ABAS: AbaDef[] = [
           { nome: 'altura', apresentacao: 'altura', unidade: 'm', tipo: 'float', min: 0 },
           { nome: 'densidade', apresentacao: 'densidade', percentual: true, tipo: 'float', min: 0, max: 1 },
           { nome: 'alcance', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 2 },
+          { nome: 'distanciaCheia', apresentacao: 'todas as camadas ate', unidade: 'm', tipo: 'float', min: 0 },
+          { nome: 'camadasLonge', apresentacao: 'camadas longe (minimo)', tipo: 'uint', min: 1 },
           { nome: 'falhas', apresentacao: 'manchas de terra', percentual: true, tipo: 'float', min: 0, max: 0.95 },
         ]
       },
@@ -388,6 +392,7 @@ export const ABAS: AbaDef[] = [
     // tudo que muda o visual do jogo (e não o carro): o estilo (low poly ou retro, tecla G) e os ajustes do estilo retro
     titulo: 'grafico config', secoes: [
       { titulo: 'estilo grafico (tecla G)', caminho: ['opcoes'], campos: [], seletorEstilo: true },
+      { titulo: 'qualidade (auto segura 60 fps sozinha)', caminho: ['opcoes'], campos: [], seletor: { chave: 'qualidade', opcoes: ['auto', 'baixa', 'media', 'alta', 'ultra'] } },
       {
         titulo: 'sombras', caminho: ['opcoes'], campos: [
           { nome: 'alcanceSombra', apresentacao: 'alcance', unidade: 'm', tipo: 'float', min: 20, max: 400 },

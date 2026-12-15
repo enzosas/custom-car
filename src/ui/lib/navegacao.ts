@@ -30,6 +30,7 @@ export function itensNavegaveis(aba: AbaDef): TipoItemNav[] {
     const itens: TipoItemNav[] = [];
     for (const sec of secoesVisiveis(aba)) {
         if (sec.seletorEstilo) itens.push('estilo');
+        if (sec.seletor) itens.push('estilo');
         for (let i = 0; i < sec.campos.length; ++i) itens.push('campo');
         for (let i = 0; i < (sec.interruptores?.length ?? 0); ++i) itens.push('chave');
         for (let i = 0; i < (sec.botoes?.length ?? 0); ++i) itens.push('botao');

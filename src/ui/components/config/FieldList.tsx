@@ -9,6 +9,7 @@ import { DraggableField } from './DraggableField';
 import { SwitchRow } from './SwitchRow';
 import { ActionButton } from './ActionButton';
 import { SeletorEstilo } from './SeletorEstilo';
+import { SeletorOpcoes } from './SeletorOpcoes';
 import type { AcoesPainel, ModoPainel } from './tipos';
 import type { NavLista } from '../../lib/navegacao';
 
@@ -76,6 +77,12 @@ export function FieldList({ aba, config, modo, acoes, onAlterado, modoReset, sin
                             (() => {
                                 const n = navDe();
                                 return <SeletorEstilo objeto={objeto as unknown as Record<string, boolean>} modo={modo} onAlterado={aoAlterar} cursor={n.cursor} acionar={n.acionar} />;
+                            })()
+                        )}
+                        {sec.seletor && (
+                            (() => {
+                                const n = navDe();
+                                return <SeletorOpcoes objeto={objeto as unknown as Record<string, number>} chave={sec.seletor.chave} opcoes={sec.seletor.opcoes} modo={modo} onAlterado={aoAlterar} cursor={n.cursor} acionar={n.acionar} />;
                             })()
                         )}
                         {sec.amostra && (

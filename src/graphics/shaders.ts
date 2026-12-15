@@ -220,6 +220,35 @@ void main() {
 }
 `;
 
+// Manchas de terra no gramado (estilo retro): ruído de valor no mundo. O chão desenha a terra (vale com qualquer número de
+// camadas de grama) e a grama em camadas usa a mesma conta para não crescer dentro delas.
+export const glslFalhas = /* glsl */ `
+uniform float uCorteFalhas;        // ruído acima disso = terra sem grama (> 1 = nenhuma mancha)
+uniform float uTamFalhas;
+uniform float uBordaFalhas;        // largura da borda das manchas (em unidades do ruído)
+float hashFalha(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float ruidoFalha(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hashFalha(i), b = hashFalha(i + vec2(1.0, 0.0)), c = hashFalha(i + vec2(0.0, 1.0)), d = hashFalha(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+// valor do ruído das manchas num ponto do mundo (a borda recortada em pedaços de ~60 cm)
+float ruidoManchas(vec2 mundo) {
+    float nf = 0.65 * ruidoFalha(mundo / uTamFalhas) + 0.35 * ruidoFalha(mundo / uTamFalhas * 2.3 + 17.0);
+    return nf + (ruidoFalha(mundo / 0.6 + 41.0) - 0.5) * uBordaFalhas * 0.8;
+}
+// quanto do chão é terra (0..1): no meio da mancha tudo, na borda em pontinhos que vão rareando
+float terraManchas(vec2 mundo, float nf) {
+    float cobre = smoothstep(uCorteFalhas - 0.6 * uBordaFalhas, uCorteFalhas + 0.2 * uBordaFalhas, nf);
+    return step(ruidoFalha(mundo / 0.35 + 9.0), cobre);
+}
+`;
+
 export const fragmentPrincipal = /* glsl */ `
 ${glslHorizonte}
 varying vec3 vRel;
@@ -272,6 +301,7 @@ uniform vec3 uCorAsfalto;
 uniform sampler2D uTexAsfaltoNeve;
 uniform float uFotoAsfaltoNeve;    // 1 = foto carregada
 ${glslBordaPista}
+${glslFalhas}
 #endif
 
 
@@ -341,6 +371,27 @@ void main() {
             albedo = vAsfalto > 0.5 ? terraB : mix(albedo, terraB, bp.y);
         }
         albedo *= 1.0 - 0.2 * exp(-abs(bp.x) / 0.04);     // risco escuro na quebra do asfalto
+    }
+
+    // manchas de terra no gramado (a grama em camadas não cresce nelas); só onde o chão é grama
+    float wGramaF = (1.0 - min(somaSup, 1.0)) * (1.0 - clamp(vAsfalto, 0.0, 1.0));
+    if (uCorteFalhas < 1.5 && wGramaF > 0.01) {
+        float nf = ruidoManchas(vMundoXZ);
+        // perto, pontinhos na borda (como a grama rareando); longe, a mistura suave (os pontinhos cintilariam)
+        float suave = smoothstep(uCorteFalhas - 0.6 * uBordaFalhas, uCorteFalhas + 0.2 * uBordaFalhas, nf);
+        float terra = mix(terraManchas(vMundoXZ, nf), suave, smoothstep(40.0, 120.0, length(vRel))) * wGramaF;
+        if (terra > 0.0) {
+            vec3 corTerra = dot(vColor, vec3(0.299, 0.587, 0.114)) * vec3(1.05, 0.9, 0.72);
+            if (uFotoTerraBorda > 0.5) {
+                vec3 foto = texture2D(uTexTerraBorda, pTex / uTileSup.x + uOffSup.xy).rgb;
+                float lumM = max(dot(uCorMediaTerraBorda, vec3(0.299, 0.587, 0.114)), 0.01);
+                float grossoT = dot(texture2D(uTexTerraBorda, pTex / uTileSup.y + uOffSup.zw).rgb, vec3(0.299, 0.587, 0.114)) / lumM;
+                foto *= mix(1.0, clamp(grossoT, 0.5, 1.6), 0.45);
+                foto = mix(foto, uCorMediaTerraBorda, semDetalhe);
+                corTerra = foto * mix(vec3(1.0), vColor / max(uCorMediaTerraBorda, vec3(0.02)), uInfluenciaTerra);
+            }
+            albedo = mix(albedo, corTerra, terra);
+        }
     }
 #endif
 
@@ -849,12 +900,17 @@ attribute vec3 colorPS2;
 attribute float aAsfalto;
 attribute float aBorda;
 attribute vec4 aSup;
+attribute vec4 aTri;         // centro do triângulo (no chunk) e raio: os três vértices decidem igual se a camada existe
 varying float vBorda;
 varying float vAsf;
 varying float vFatorBP;
 uniform float uAlturaCamadas;
 uniform float uVentoCamadas;
 uniform float uTempo;
+uniform float uNumCamadas;
+uniform float uCamadasLonge;
+uniform float uDistanciaCheia;
+uniform float uAlcanceCamadas;
 varying vec3 vRel;
 varying vec3 vCor;
 varying float vBloqueio;     // asfalto, rocha, neve, areia ou terra: sem grama
@@ -864,8 +920,20 @@ varying vec2 vSemente;       // diferente em cada chunk
 varying vec2 vMundo;         // posição no mundo (para as manchas de terra, que passam de um chunk para o outro)
 varying float vOrdem;        // posição desta camada na ordem de desenho (longe só as primeiras aparecem)
 
+// quantas camadas aparecem a esta distância: os fios encolhem na tela com 1/distância, então as camadas também
+float camadasNaDistancia(float d) {
+    return clamp(uNumCamadas * uDistanciaCheia / max(d, 1e-3), uCamadasLonge, uNumCamadas);
+}
+
 void main() {
     vOrdem = float(gl_InstanceID);
+    // o ponto do triângulo mais perto da câmera: se nem ali esta camada aparece, o triângulo inteiro some aqui, antes de
+    // virar pixels (antes cada camada cobria o chunk inteiro e só era descartada pixel a pixel)
+    float dTri = max(0.0, length((modelViewMatrix * vec4(aTri.xyz, 1.0)).xyz) - aTri.w - uAlturaCamadas);
+    if (dTri > uAlcanceCamadas || vOrdem >= camadasNaDistancia(dTri)) {
+        gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+        return;
+    }
     mat4 inst = mat4(1.0);
 #ifdef USE_INSTANCING
     inst = instanceMatrix;
@@ -895,6 +963,7 @@ ${glslHorizonte}
 ${glslHashArvore}
 ${glslSombra}
 ${glslBordaPista}
+${glslFalhas}
 varying float vBorda;
 varying float vAsf;
 varying float vFatorBP;
@@ -916,20 +985,11 @@ uniform float uAlturaMata;
 uniform float uAlturaAparada;
 uniform vec2  uCosEncosta;         // cos do ângulo onde a grama começa a encurtar e de onde fica curta
 uniform float uAlturaEncosta;
-uniform float uCorteFalhas;        // ruído acima disso = terra sem grama
-uniform float uTamFalhas;
-uniform float uBordaFalhas;        // largura da borda das manchas (em unidades do ruído)
 uniform sampler2D uTexRastro;      // grama deitada pelo carro (toroidal, em volta do carro)
 uniform vec2  uOrigemRastro;
 uniform float uTamRastro;
 uniform vec2  uCarroRel;
 uniform float uRastroOn;
-uniform sampler2D uTexTerra;       // foto terra_grama.jpg, nas manchas sem grama
-uniform vec3  uCorMediaTerra;
-uniform float uFotoTerra;          // 1 = foto carregada
-uniform float uInfluenciaTerra;    // 0 = cor da foto, 1 = cor do terreno
-uniform vec2  uTileSup;
-uniform vec4  uOffSup;
 uniform sampler2D uTexGrama;       // a mesma textura de grama do chão (os mesmos uniforms do terreno)
 uniform vec4  uTexTile;
 uniform vec4  uTexOffG;
@@ -947,13 +1007,6 @@ uniform float uNeblina;
 uniform float uAmbient;
 uniform float uDiffuse;
 
-float ruidoValor(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
 void main() {
     float dist = length(vRel);
     // a normal antes de qualquer discard (derivadas)
@@ -964,16 +1017,13 @@ void main() {
     float alcance = 1.0 - smoothstep(uAlcanceCamadas * 0.55, uAlcanceCamadas, dist);
     if (vBloqueio > 0.35 || alcance <= 0.0) discard;
     // menos camadas longe: só as primeiras da ordem (espalhadas na altura); a passagem é pontilhada, sem degrau
-    float nCam = mix(uNumCamadas, uCamadasLonge, smoothstep(uDistanciaCheia, max(uAlcanceCamadas, uDistanciaCheia + 1.0), dist));
+    float nCam = clamp(uNumCamadas * uDistanciaCheia / max(dist, 1e-3), uCamadasLonge, uNumCamadas);
     if (vOrdem + hash12(gl_FragCoord.xy) >= nCam) discard;
-    bool camadaDeBaixo = vCamada * uNumCamadas < 1.5;
 
-    // terra sem grama: manchas de ruído no mundo; a borda encurta a grama aos poucos
-    float nf = 0.65 * ruidoValor(vMundo / uTamFalhas) + 0.35 * ruidoValor(vMundo / uTamFalhas * 2.3 + 17.0);
-    nf += (ruidoValor(vMundo / 0.6 + 41.0) - 0.5) * uBordaFalhas * 0.8;     // borda recortada em pedaços de ~60 cm
-    // a grama rareia e encurta antes; a terra aparece aos poucos, em pontinhos, até cobrir o meio da mancha
+    // manchas de terra (desenhadas no chão): a grama rareia e encurta perto da borda e some dentro delas
+    float nf = ruidoManchas(vMundo);
     float falha = smoothstep(uCorteFalhas - uBordaFalhas, uCorteFalhas, nf);
-    float cobreTerra = smoothstep(uCorteFalhas - 0.6 * uBordaFalhas, uCorteFalhas + 0.2 * uBordaFalhas, nf);
+    if (terraManchas(vMundo, nf) > 0.5) discard;
 
     // mapa em volta da câmera: mata (grama baixa e rala) e beira da pista (aparada)
     vec2 mapa = texture2D(uTexMapaGrama, uOrigemMapa + vRel.xz / uTamMapa).rg;
@@ -1005,13 +1055,11 @@ void main() {
     h *= 1.0 - 0.85 * deitada;
     h *= alcance;
 
-    // a camada de baixo vira terra batida dentro das falhas (some aos poucos no fim do alcance)
-    bool terra = camadaDeBaixo && ruidoValor(vMundo / 0.35 + 9.0) < cobreTerra && hash12(gl_FragCoord.yx + 3.7) < alcance;
-    if (!terra && vCamada > h) discard;
+    if (vCamada > h) discard;
     // o fio afina para cima; o centro da célula também varia, para não ficar uma grade
     vec2 centro = vec2(hash12(s + 5.1), hash12(s + 9.3)) - 0.5;
     float raio = 0.5 * (1.0 - vCamada / max(h, 1e-3)) + 0.08;
-    if (!terra && length(f - centro * 0.4) > raio) discard;
+    if (length(f - centro * 0.4) > raio) discard;
 
     // base à sombra das folhas, ponta ao sol; conforme a grama abaixa com a distância, volta à cor do chão (sem divisa)
     // cada fio pega a cor da textura de grama do chão no pé dele (a mesma conta do terreno), então segue as manchas
@@ -1021,24 +1069,12 @@ void main() {
     detGrama = mix(vec3(1.0), detGrama, uContrasteGrama);
     vec3 albedo = vCor * detGrama * mix(1.0, mix(0.5, 1.1, vCamada), alcance) * uBrilhoCamadas;
     albedo *= 1.0 + 0.3 * deitada;                                  // deitada mostra o lado claro das folhas
-    if (terra) {
-        float lum = dot(vCor, vec3(0.299, 0.587, 0.114));
-        albedo = lum * vec3(1.05, 0.9, 0.72) * (0.8 + 0.25 * hash12(floor(vMundo * 4.0)));
-        if (uFotoTerra > 0.5) {
-            // a foto no mesmo tamanho da terra do terreno (posição do mundo pela fração calculada na CPU)
-            vec3 foto = texture2D(uTexTerra, vRel.xz / uTileSup.x + uOffSup.xy).rgb;
-            float lumMedia = max(dot(uCorMediaTerra, vec3(0.299, 0.587, 0.114)), 0.01);
-            float grosso = dot(texture2D(uTexTerra, vRel.xz / uTileSup.y + uOffSup.zw).rgb, vec3(0.299, 0.587, 0.114)) / lumMedia;
-            foto *= mix(1.0, clamp(grosso, 0.5, 1.6), 0.45);
-            albedo = foto * mix(vec3(1.0), vCor / max(uCorMediaTerra, vec3(0.02)), uInfluenciaTerra);
-        }
-    }
 
     vec3 lDir = normalize(uLightDir);
     float diff = max(dot(normal, lDir), 0.0);
     float sombra = (uShadowOn > 0.5 && diff > 0.0) ? calcularSombra(uLightSpaceCam * vec4(vRel, 1.0), normal, lDir) * 0.60 : 0.0;
     vec3 cor = uAmbient * uAmbientColor * albedo + (1.0 - sombra) * uDiffuse * diff * uLightColor * albedo;
-    cor += albedo * luzFarois(vRel, normal, terra ? 0.0 : 0.5);
+    cor += albedo * luzFarois(vRel, normal, 0.5);
 
     float fogFactor = clamp((dist - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
     cor = mix(cor, corHorizonte(vRel / max(dist, 1e-4)), clamp(fogFactor * uNeblina, 0.0, 1.0));

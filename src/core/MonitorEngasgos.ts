@@ -9,6 +9,10 @@ const JANELA = 120;   // quadros usados para calcular o intervalo "normal" (medi
 
 export class MonitorEngasgos {
     ligado = false;
+    /** o painel de desempenho (F8) também lê as etapas, mesmo com o diagnóstico do console desligado */
+    coletar = false;
+    /** etapas do último quadro fechado (nome, ms) */
+    ultimasEtapas: [string, number][] = [];
 
     private ultimo = 0;
     private etapas: [string, number][] = [];
@@ -26,15 +30,15 @@ export class MonitorEngasgos {
 
     /** início do quadro; `dtMs` é o intervalo desde o quadro anterior */
     inicio(dtMs: number) {
-        if (!this.ligado) return;
+        if (!this.ligado && !this.coletar) return;
         this.ultimo = performance.now();
         this.etapas = [];
-        this.avaliar(dtMs);
+        if (this.ligado) this.avaliar(dtMs);
     }
 
     /** fecha a etapa que estava rodando desde a marca anterior */
     marca(nome: string) {
-        if (!this.ligado) return;
+        if (!this.ligado && !this.coletar) return;
         const agora = performance.now();
         this.etapas.push([nome, agora - this.ultimo]);
         this.ultimo = agora;
@@ -42,8 +46,9 @@ export class MonitorEngasgos {
 
     /** fim do quadro; `extras` descreve o que de especial aconteceu (etapas de montagem do mundo, resolução...) */
     fim(extras: string) {
-        if (!this.ligado) return;
+        if (!this.ligado && !this.coletar) return;
         this.marca('resto');
+        this.ultimasEtapas = this.etapas;
         this.anterior = this.etapas;
         this.extrasAnterior = extras;
     }

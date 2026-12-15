@@ -11,6 +11,8 @@ import { EfeitosDrift } from '@/entities/EfeitosDrift';
 import { lerpFactorDt, Mat4, Y_AXIS } from '@/graphics/Mat4';
 import { sementeAleatoria } from './Random';
 import { MonitorEngasgos } from './MonitorEngasgos';
+import { PainelDesempenho } from './PainelDesempenho';
+import { ControleQualidade, aplicarNivelQualidade, ROTULOS_QUALIDADE } from './Qualidade';
 import { RitmoQuadros } from './RitmoQuadros';
 import { geometriaDe } from '@/graphics/Malha';
 import { Renderer } from '@/graphics/Renderer';
@@ -126,6 +128,10 @@ export class Jogo {
 
     private fps = { t: 0, n: 0, v: 0 };
     private readonly monitor = new MonitorEngasgos();
+    private painelDesempenho: PainelDesempenho | null = null;
+    private readonly controleQualidade = new ControleQualidade();
+    /** nível de qualidade escrito no config por último (1 a 4) */
+    private nivelAplicado = -1;
     private readonly ritmo = new RitmoQuadros();
     private readonly efeitosDireita = new THREE.Vector3();
     private readonly efeitosCima = new THREE.Vector3();
@@ -154,6 +160,8 @@ export class Jogo {
         for (const k of ['uInfluenciaTerra', 'uTileSup', 'uOffSup', 'uTexGrama', 'uTexTile', 'uTexOffG', 'uContrasteGrama', 'uCorDetalheGrama', 'uMeiaPista', 'uBordaPista']) ug[k] = ut[k];
         // a faixa de terra da beira da pista usa a mesma foto das manchas sem grama
         ut.uTexTerraBorda = ug.uTexTerra; ut.uCorMediaTerraBorda = ug.uCorMediaTerra; ut.uFotoTerraBorda = ug.uFotoTerra;
+        // as manchas de terra do gramado são desenhadas pelo chão, com os valores que a grama em camadas calcula
+        ut.uCorteFalhas = ug.uCorteFalhas; ut.uTamFalhas = ug.uTamFalhas; ut.uBordaFalhas = ug.uBordaFalhas;
         // o carro bate nos troncos das árvores
         this.veiculo.obstaculos = (x, z, alcance, cb) => this.world.floresta.paraCadaTronco(x, z, alcance, cb);
         Entrada.iniciar(canvas);
@@ -406,7 +414,11 @@ export class Jogo {
 
     private aplicarMudancasDoPainel() {
         const c = this.config, a = this.configAnterior;
-        if (c.opcoes.estiloPS2 !== a.opcoes.estiloPS2) this.trocarMemoriaDeEstilo(a.opcoes.estiloPS2, c.opcoes.estiloPS2);
+        if (c.opcoes.estiloPS2 !== a.opcoes.estiloPS2) { this.trocarMemoriaDeEstilo(a.opcoes.estiloPS2, c.opcoes.estiloPS2); this.nivelAplicado = -1; }
+        if (c.opcoes.qualidade !== a.opcoes.qualidade) {
+            this.nivelAplicado = -1;
+            if (!(c.opcoes.qualidade >= 1 && c.opcoes.qualidade <= 4)) this.controleQualidade.reiniciar(performance.now() / 1000);
+        }
         const carroMudou = mudou(c.carro.dimensoes, a.carro.dimensoes) || mudou(c.carro.rodas, a.carro.rodas);
         const arvoreMudou = mudou(c.arvore.arvores, a.arvore.arvores);
         const gramaMudou = mudou(c.grama.grama, a.grama.grama);
@@ -557,6 +569,12 @@ export class Jogo {
         if (Entrada.teclaUmaVez('KeyL')) this.carro.farois.alternar();
         if (Entrada.teclaUmaVez('KeyM')) this.config.som.ligado = !this.config.som.ligado;
         if (Entrada.teclaUmaVez('F9')) this.monitor.alternar();
+        if (Entrada.teclaUmaVez('F8')) {
+            this.painelDesempenho ??= new PainelDesempenho(this.renderizador.renderer);
+            this.painelDesempenho.alternar();
+            this.monitor.coletar = this.painelDesempenho.ligado;
+        }
+        const inicioQuadro = performance.now();
 
         const { throttle, steer, handbrake, carregandoPulo } = this.controle.ler(this.veiculo, this.world.estrada, this.mouseSobreUI);
         this.veiculo.setSegurandoPulo(carregandoPulo);
@@ -574,6 +592,7 @@ export class Jogo {
         this.renderizador.ajustarResolucao(deltaTime, this.ritmo.alvoMs(), !this.ritmo.podeDesacelerar());
         const escalaDepois = this.renderizador.getEscalaResolucao();
         mon.marca('resolucao');
+        const deltaTimeReal = deltaTime;
         deltaTime = Math.min(deltaTime, 0.05);
 
         this.veiculo.update(deltaTime, throttle, steer, handbrake, this.world.alturaSuperficie);
@@ -664,12 +683,15 @@ export class Jogo {
         this.quadroSombra = (this.quadroSombra + 1) % INTERVALO_SOMBRA;
         if (redesenharSombra) {
             this.forcarSombra = false;
+            this.painelDesempenho?.inicioPasse('sombra');
             this.renderizarSombra(lightDir, this.veiculo.getPosicao());
+            this.painelDesempenho?.fimPasse();
         }
         mon.marca('sombra');
         // a sombra é relativa: a matriz usada na tela depende da posição da câmera, então é refeita todo frame
         this.renderizador.sombra.atualizarParaCamera(this.renderizador.camera.position);
         this.world.atualizarFlorestaLods(this.renderizador.camera.position, false);
+        mon.marca('arvores');
         this.atualizarTintaBiomas();
         this.world.atualizarTexturaChao(this.renderizador.camera.position.x, this.renderizador.camera.position.z,
             this.config.opcoes.escalaTexturaPS2, this.config.opcoes.contrasteGramaPS2, this.config.opcoes.corDetalheGramaPS2,
@@ -680,9 +702,10 @@ export class Jogo {
         this.world.atualizarGrama(nG);
         this.world.gramaMesh.count = nG;
         this.world.atualizarCartoes(this.renderizador.camera.position);
+        mon.marca('moitas/textura');
         this.gramaCamadas.atualizar(this.world.meshesTerreno(), this.world.terreno.tamanhoChunk, this.renderizador.camera.position,
             performance.now() / 1000, this.world.estiloPS2, this.fontesGrama());
-        mon.marca('arvores/grama');
+        mon.marca('grama');
 
         const e = this.renderizador.camera.matrixWorld.elements;
         this.efeitosDireita.set(e[0], e[1], e[2]); this.efeitosCima.set(e[4], e[5], e[6]);
@@ -690,7 +713,9 @@ export class Jogo {
         mon.marca('efeitos');
 
         this.renderizador.renderer.setRenderTarget(null);
+        this.painelDesempenho?.inicioPasse('cena');
         this.renderizador.render();
+        this.painelDesempenho?.fimPasse();
         mon.marca('desenho');
         this.atualizarHud(thisTime);
         if (mon.ligado) {
@@ -703,6 +728,17 @@ export class Jogo {
             }
             if (this.trabalhoPesadoNoFrame) extras.push('mudança do painel refez terreno/vegetação');
             mon.fim(extras.join('; '));
+        } else if (mon.coletar) {
+            mon.fim('');
+        }
+        this.atualizarQualidade(thisTime, performance.now() - inicioQuadro, deltaTimeReal * 1000);
+        if (this.painelDesempenho?.ligado) {
+            const g = this.gramaCamadas.estatistica;
+            const extrasPainel = [
+                `resolucao interna: ${this.renderizador.renderer.domElement.width}x${this.renderizador.renderer.domElement.height}`,
+                this.world.estiloPS2 ? `grama em camadas: ${g.chunks} chunks, ${g.camadas} camadas no total` : '',
+            ].filter(Boolean);
+            this.painelDesempenho.quadro(deltaTimeReal * 1000, mon.ultimasEtapas, this.renderizador.renderer.info.render, extrasPainel);
         }
 
         if (this.trabalhoPesadoNoFrame) this.lastTime = performance.now() / 1000 - 1 / 60;
@@ -715,6 +751,34 @@ export class Jogo {
             this.fps.n = 0; this.fps.t = agora;
             this.emitirStats();
         }
+    }
+
+    /**
+     * Qualidade gráfica: um nível fixo do painel, ou o automático, que mede o custo de cada quadro (JS e placa de vídeo)
+     * e troca de nível para segurar 60 fps. Os campos do nível são lidos a cada quadro: trocar não refaz nada pesado.
+     */
+    private atualizarQualidade(agoraS: number, cpuMs: number, quadroMs: number) {
+        const escolhida = Math.round(this.config.opcoes.qualidade ?? 0);
+        const auto = escolhida < 1 || escolhida > 4;
+        this.painelDesempenho ??= new PainelDesempenho(this.renderizador.renderer);
+        const pd = this.painelDesempenho;
+        pd.medindo = auto;
+        pd.recolher();
+        let nivel = auto ? this.controleQualidade.nivel : escolhida;
+        if (auto) {
+            const carga = pd.mede ? Math.max(cpuMs, pd.gpuMs) : cpuMs;
+            const novo = this.controleQualidade.atualizar(agoraS, carga, quadroMs, this.trabalhoPesadoNoFrame);
+            if (novo !== null) {
+                nivel = novo;
+                console.info(`[qualidade] automatica: ${ROTULOS_QUALIDADE[novo]} (custo do quadro ${carga.toFixed(1)} ms)`);
+            }
+        }
+        if (nivel !== this.nivelAplicado) {
+            this.nivelAplicado = nivel;
+            aplicarNivelQualidade(nivel, this.config, this.configAnterior);
+            this.opcoes.onConfigRecarregada?.();   // o painel mostra os valores novos
+        }
+        pd.linhaQualidade = `qualidade: ${auto ? `auto (${ROTULOS_QUALIDADE[nivel]})` : ROTULOS_QUALIDADE[nivel]}`;
     }
 
     private emitirStats() {
@@ -732,6 +796,7 @@ export class Jogo {
         cancelAnimationFrame(this.rafId);
         Entrada.parar();
         this.som.dispose();
+        this.painelDesempenho?.dispose();
 
         this.world.dispose();   // materiais e texturas das máscaras da pista (as geometrias o traverse abaixo cuida)
         this.renderizador.scene.traverse((o: any) => {

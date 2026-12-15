@@ -83,7 +83,12 @@ export class GramaCamadas {
     readonly grupo = new THREE.Group();
     readonly material: THREE.ShaderMaterial;
     private readonly meshes: THREE.InstancedMesh[] = [];
+    /** o que foi desenhado no último quadro (painel de desempenho, F8) */
+    readonly estatistica = { chunks: 0, camadas: 0 };
     private readonly matriz = new THREE.Matrix4();
+    /** cópia sem índices de cada chunk perto, com o centro e o raio de cada triângulo (ver geometriaDe) */
+    private readonly derivadas = new Map<THREE.BufferGeometry, { geo: THREE.BufferGeometry; assinatura: unknown[]; usado: number }>();
+    private quadro = 0;
     private camadasAtuais = -1;
     /** quantas camadas cabem nos meshes atuais (cresce quando pedem mais; sem teto) */
     private capacidade = 0;
@@ -216,12 +221,63 @@ export class GramaCamadas {
     /** esconde tudo (passe de sombra, low poly) */
     esconder() { for (const m of this.meshes) m.visible = false; }
 
-    /** quantas camadas desenhar a esta distância (o shader usa a mesma conta) */
-    private camadasEm(d: number, n: number, longe: number, cheia: number, alcance: number): number {
-        if (d <= cheia) return n;
-        const t = Math.min(1, (d - cheia) / Math.max(1e-3, alcance - cheia));
-        const s = t * t * (3 - 2 * t);
-        return n + (longe - n) * s;
+    /**
+     * Quantas camadas desenhar a esta distância (o shader usa a mesma conta). Os fios encolhem na tela com 1/distância, então
+     * as camadas também: todas até `cheia`, metade no dobro dessa distância, um quarto no quádruplo, nunca menos que `longe`.
+     */
+    private camadasEm(d: number, n: number, longe: number, cheia: number): number {
+        return Math.min(n, Math.max(longe, n * cheia / Math.max(d, 1e-3)));
+    }
+
+    /**
+     * A geometria que a grama desenha num chunk: a mesma do chão, mas sem índices e com o centro e o raio de cada triângulo
+     * em todos os seus vértices. Assim o shader decide no vértice, igual para os três, se o triângulo precisa daquela camada,
+     * e as camadas que não aparecem nem viram pixels. Refeita quando o chão do chunk muda.
+     */
+    private geometriaDe(src: THREE.BufferGeometry): THREE.BufferGeometry {
+        const nomes = ['position', 'colorPS2', 'aAsfalto', 'aBorda', 'aSup'];
+        const attrs = nomes.map((n) => src.getAttribute(n) as THREE.BufferAttribute | undefined);
+        const assinatura: unknown[] = [src.index, src.index?.version];
+        for (const a of attrs) assinatura.push(a, a?.version);
+        let d = this.derivadas.get(src);
+        d && (d.usado = this.quadro);
+        if (d && d.assinatura.length === assinatura.length && d.assinatura.every((v, i) => v === assinatura[i])) return d.geo;
+
+        const pos = attrs[0];
+        if (!pos) return src;
+        const idx = src.index;
+        const nv = idx ? idx.count : pos.count;
+        const indice = (k: number) => (idx ? idx.getX(k) : k);
+        const geo = new THREE.BufferGeometry();
+        nomes.forEach((nome, j) => {
+            const a = attrs[j];
+            if (!a) return;
+            const t = a.itemSize, sa = a.array as ArrayLike<number>, out = new Float32Array(nv * t);
+            for (let k = 0; k < nv; ++k) { const o = indice(k) * t; for (let c = 0; c < t; ++c) out[k * t + c] = sa[o + c]; }
+            geo.setAttribute(nome, new THREE.BufferAttribute(out, t));
+        });
+        const p = geo.getAttribute('position').array as Float32Array;
+        const tri = new Float32Array(nv * 4);
+        for (let k = 0; k + 2 < nv; k += 3) {
+            const cx = (p[k * 3] + p[k * 3 + 3] + p[k * 3 + 6]) / 3;
+            const cy = (p[k * 3 + 1] + p[k * 3 + 4] + p[k * 3 + 7]) / 3;
+            const cz = (p[k * 3 + 2] + p[k * 3 + 5] + p[k * 3 + 8]) / 3;
+            let r = 0;
+            for (let v = 0; v < 3; ++v) r = Math.max(r, Math.hypot(p[(k + v) * 3] - cx, p[(k + v) * 3 + 1] - cy, p[(k + v) * 3 + 2] - cz));
+            for (let v = 0; v < 3; ++v) tri.set([cx, cy, cz, r], (k + v) * 4);
+        }
+        geo.setAttribute('aTri', new THREE.BufferAttribute(tri, 4));
+        if (d) d.geo.dispose();
+        d = { geo, assinatura, usado: this.quadro };
+        this.derivadas.set(src, d);
+        return geo;
+    }
+
+    /** solta as cópias dos chunks que saíram do alcance faz um tempo */
+    private limparDerivadas() {
+        for (const [src, d] of this.derivadas) {
+            if (this.quadro - d.usado > 120) { d.geo.dispose(); this.derivadas.delete(src); }
+        }
     }
 
     /**
@@ -343,9 +399,18 @@ export class GramaCamadas {
         const camadas = Math.max(0, Math.round(cfg.camadas));
         const dt = Number.isFinite(this.tempoAnterior) ? Math.min(0.25, Math.max(0, tempo - this.tempoAnterior)) : 0;
         this.tempoAnterior = tempo;
-        if (!estiloPS2 || camadas === 0 || cfg.altura <= 0) { this.esconder(); return; }
-
+        this.quadro++;
         const u = this.material.uniforms;
+        // manchas de terra: desenhadas pelo chão (estes uniforms são os mesmos do terreno), valem mesmo sem camadas
+        // falhas: corte do ruído que deixa a fração pedida sem grama (> 1 = nenhuma falha)
+        const falhas = Math.max(0, Math.min(0.95, cfg.falhas ?? 0));
+        const q = this.quantisFalhas;
+        u.uCorteFalhas.value = falhas <= 0 ? 2 : q[Math.min(q.length - 1, Math.round((1 - falhas) * (q.length - 1)))];
+        u.uTamFalhas.value = Math.max(0.5, cfg.tamanhoFalhas ?? 6);
+        u.uBordaFalhas.value = 0.01 + 0.12 * Math.max(0, Math.min(1, cfg.bordaFalhas ?? 0.5));
+        this.estatistica.chunks = 0; this.estatistica.camadas = 0;
+        if (!estiloPS2 || camadas === 0 || cfg.altura <= 0) { this.esconder(); this.limparDerivadas(); return; }
+
         const alcance = Math.max(2, cfg.alcance);
         const longe = Math.max(1, Math.min(camadas, Math.round(cfg.camadasLonge ?? camadas)));
         const cheia = Math.max(0, cfg.distanciaCheia ?? alcance);
@@ -365,12 +430,6 @@ export class GramaCamadas {
         const ang = Math.max(0, Math.min(89, cfg.inclinacaoMax ?? 90)) * Math.PI / 180;
         (u.uCosEncosta.value as THREE.Vector2).set(Math.cos(ang), Math.cos(Math.min(Math.PI / 2, ang + 15 * Math.PI / 180)));
         u.uAlturaEncosta.value = 0.2;
-        // falhas: corte do ruído que deixa a fração pedida sem grama (> 1 = nenhuma falha)
-        const falhas = Math.max(0, Math.min(0.95, cfg.falhas ?? 0));
-        const q = this.quantisFalhas;
-        u.uCorteFalhas.value = falhas <= 0 ? 2 : q[Math.min(q.length - 1, Math.round((1 - falhas) * (q.length - 1)))];
-        u.uTamFalhas.value = Math.max(0.5, cfg.tamanhoFalhas ?? 6);
-        u.uBordaFalhas.value = 0.01 + 0.12 * Math.max(0, Math.min(1, cfg.bordaFalhas ?? 0.5));
 
         this.garantirCapacidade(camadas);
         this.atualizarMapa(cam, fontes, alcance);
@@ -401,13 +460,19 @@ export class GramaCamadas {
         this.meshes.forEach((m, i) => {
             const p = perto[i];
             if (!p) { m.visible = false; m.count = 0; return; }
-            m.geometry = p.mesh.geometry;        // o mesmo buffer do chão: nada é copiado
+            m.geometry = this.geometriaDe(p.mesh.geometry);
             m.position.copy(p.mesh.position);
             // chunk inteiro longe da câmera: só as camadas que ainda aparecem no ponto mais perto dele
-            m.count = Math.min(camadas, Math.ceil(this.camadasEm(p.d, camadas, longe, cheia, alcance)));
+            m.count = Math.min(camadas, Math.ceil(this.camadasEm(p.d, camadas, longe, cheia)));
             m.visible = true;
+            this.estatistica.chunks++; this.estatistica.camadas += m.count;
         });
+        this.limparDerivadas();
     }
 
-    dispose() { this.material.dispose(); this.texMapa.dispose(); this.texRastro.dispose(); }
+    dispose() {
+        this.material.dispose(); this.texMapa.dispose(); this.texRastro.dispose();
+        for (const d of this.derivadas.values()) d.geo.dispose();
+        this.derivadas.clear();
+    }
 }

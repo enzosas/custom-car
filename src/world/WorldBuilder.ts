@@ -613,6 +613,7 @@ export class WorldBuilder {
     private garantirCapacidadeFloresta(qtd: number) {
         if (qtd <= this.florestaCap && this.florestaAttrs.length === 4) return;
         this.florestaCap = Math.max(qtd, this.florestaCap);
+        for (const s of this.selecaoFloresta ?? []) s.chave = '';   // buffers novos: a seleção guardada não está neles
         this.florestaLotes = []; this.florestaAttrs = [];
         this.florestaLotesSombra = []; this.florestaAttrsSombra = [];
         const novo = () => {
@@ -665,16 +666,36 @@ export class WorldBuilder {
         if (this.gramaCorAttr) WorldBuilder.enviar(this.gramaCorAttr, n);
     }
 
+    /**
+     * Seleção das árvores guardada por passada (quadro e sombra): refeita só quando a câmera (ou o carro) andou alguns
+     * metros, um chunk entrou ou saiu, ou o LOD mudou. Antes eram todas as árvores perto, duas vezes por quadro, e o
+     * envio delas para a placa de vídeo a cada quadro.
+     */
+    private readonly selecaoFloresta = [
+        { x: NaN, y: NaN, z: NaN, chave: '', cont: [0, 0, 0, 0] },
+        { x: NaN, y: NaN, z: NaN, chave: '', cont: [0, 0, 0, 0] },
+    ];
+
     atualizarFlorestaLods(ref: { x: number; y: number; z: number }, sombraPass: boolean) {
         const ps2 = this.estiloPS2;
         // no passe de sombra o estilo PS2 também seleciona: os cartões entram no mapa pela segunda passada
         // (material de profundidade com alpha test; ver Jogo.renderizarSombra). A seleção do quadro principal refaz tudo.
         const lotes = sombraPass ? this.florestaLotesSombra : this.florestaLotes;
         const attrs = sombraPass ? this.florestaAttrsSombra : this.florestaAttrs;
-        const cont = this.floresta.selecionar(ref, sombraPass, lotes);
+        const sel = this.selecaoFloresta[sombraPass ? 1 : 0];
+        const l = this.floresta.limitesLOD();
+        const chave = `${this.floresta.versao}|${l.l1}|${l.l2}|${l.l3}|${l.max}|${this.config.opcoes.alcanceSombra}|${ps2}|${lotes[0].length}`;
+        const passo = sombraPass ? 6 : 2.5;   // m andados até refazer (a troca de LOD anda junto: imperceptível)
+        const dx = ref.x - sel.x, dy = ref.y - sel.y, dz = ref.z - sel.z;
+        const refazer = chave !== sel.chave || !(dx * dx + dy * dy + dz * dz < passo * passo);
+        if (refazer) {
+            sel.cont = this.floresta.selecionar(ref, sombraPass, lotes);
+            sel.x = ref.x; sel.y = ref.y; sel.z = ref.z; sel.chave = chave;
+        }
+        const cont = sel.cont;
         for (let k = 0; k < 4; ++k) {
             const attr = attrs[k];
-            WorldBuilder.enviar(attr, cont[k]);
+            if (refazer) WorldBuilder.enviar(attr, cont[k]);
             for (const mesh of this.florestaMeshes[k]) {
                 mesh.instanceMatrix = attr;
                 mesh.count = ps2 ? 0 : cont[k];

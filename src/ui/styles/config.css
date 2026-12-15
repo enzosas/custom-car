@@ -650,3 +650,12 @@
 .painel-col-menu .painel-btn .rotulo {
     padding-left: 6px;
 }
+
+/* seletor com várias opções (qualidade): botões mais baixos e texto menor, para caberem cinco numa linha */
+.painel-seletor-varios {
+    gap: 6px;
+}
+
+.painel-seletor-varios .painel-btn .rotulo {
+    font-size: calc(var(--fonte) * 0.85);
+}

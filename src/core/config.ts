@@ -181,10 +181,12 @@ export const GAME_CONFIG = {
     /** interruptores (liga/desliga) do painel; cada chave aqui vira uma linha de switch via `interruptores` em painelCampos.ts */
     opcoes: {
         rodasVisiveis: true,
+        /** qualidade gráfica: 0 = automática (desce e sobe sozinha para segurar 60 fps), 1 baixa, 2 media, 3 alta, 4 ultra */
+        qualidade: 0,
         /** sombras: meia largura da área com sombra em volta do carro (m); mais = vai mais longe, menos nítida */
         alcanceSombra: 300,
         /** sombras: resolução do mapa (1 = 1024, 2 = 2048, 3 = 4096, 4 = 8192); mais = mais nítida e mais pesada */
-        qualidadeSombra: 3,
+        qualidadeSombra: 2,
         /** false = low poly (padrão); true = visual de PS2 (GT4). Alterna também com a tecla G */
         estiloPS2: true,
         /** estilo PS2: altura interna fixa do desenho, em pixels (o PS2 fazia 480 linhas; o padrão aqui é 360); o navegador amplia com filtro bilinear */
@@ -322,8 +324,8 @@ export const GAME_CONFIG = {
             alcance: 250,            // m: até onde a grama tem volume; depois abaixa até virar só o chão
             brilho: 1.6,             // 1 = a cor do chão; a base dos fios fica mais escura e a ponta um pouco mais clara
             vento: 0,                // m: quanto a ponta dos fios balança
-            camadasLonge: 8,         // camadas desenhadas no fim do alcance (perto da câmera, todas)
-            distanciaCheia: 30,      // m: até aqui todas as camadas; depois diminuem até `camadasLonge`
+            camadasLonge: 4,         // mínimo de camadas longe (perto da câmera, todas)
+            distanciaCheia: 10,      // m: até aqui todas as camadas; depois caem com a distância (metade no dobro) até `camadasLonge`
             alturaMata: 0.5,         // fração da altura dentro da mata (as mesmas regiões das árvores); lá também fica mais rala
             larguraAparada: 6,       // m além da borda do asfalto com a grama aparada (0 = sem acostamento)
             alturaAparada: 0.15,     // fração da altura na beira da pista

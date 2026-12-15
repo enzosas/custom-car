@@ -21,6 +21,8 @@ export class CamadaCartoes {
     private lote = new Float32Array(0);
     private loteCor = new Float32Array(0);
     private temFoto = false;
+    /** seleção guardada: refeita só quando a câmera anda alguns metros, o alcance muda ou chunks entram/saem */
+    private ultimaSelecao = { x: NaN, z: NaN, alcance: -1, versao: -1, n: 0 };
 
     constructor(
         readonly tipo: TipoCartoes,
@@ -75,6 +77,7 @@ export class CamadaCartoes {
         this.attr = new THREE.InstancedBufferAttribute(this.lote, 16);
         this.attr.setUsage(THREE.DynamicDrawUsage);
         this.mesh.instanceMatrix = this.attr;
+        this.ultimaSelecao.versao = -1;
         this.loteCor = new Float32Array(cap * 3);
         this.corAttr = new THREE.InstancedBufferAttribute(this.loteCor, 3);
         this.corAttr.setUsage(THREE.DynamicDrawUsage);
@@ -87,9 +90,15 @@ export class CamadaCartoes {
         if (!estiloPS2 || !this.temFoto || cfg.quantidade <= 0) { this.mesh.count = 0; this.mesh.visible = false; return; }
         this.garantirCapacidade(Math.ceil(this.sistema.quantidade * 1.25) + 64);
         const alcance = Math.max(10, cfg.alcance);
-        const n = this.sistema.selecionar(ref, alcance, this.lote, this.loteCor);
-        enviar(this.attr, n);
-        enviar(this.corAttr, n);
+        const s = this.ultimaSelecao;
+        const dx = ref.x - s.x, dz = ref.z - s.z;
+        if (s.versao !== this.sistema.versao || s.alcance !== alcance || !(dx * dx + dz * dz < 2.5 * 2.5)) {
+            s.n = this.sistema.selecionar(ref, alcance, this.lote, this.loteCor);
+            s.x = ref.x; s.z = ref.z; s.alcance = alcance; s.versao = this.sistema.versao;
+            enviar(this.attr, s.n);
+            enviar(this.corAttr, s.n);
+        }
+        const n = s.n;
         this.mesh.count = n;
         this.mesh.visible = n > 0;
         const u = this.mat.uniforms;

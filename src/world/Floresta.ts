@@ -44,7 +44,10 @@ export class Floresta {
         this.limpar();
     }
 
-    limpar() { this.chunks.clear(); this.quantidade = 0; }
+    limpar() { this.chunks.clear(); this.quantidade = 0; this.versao++; }
+
+    /** muda sempre que um chunk entra ou sai (a seleção guardada deixa de valer) */
+    versao = 0;
 
     /**
      * Troncos a menos de `alcance` m de (x, z): chama cb(xTronco, zTronco, raio) para cada um. O tronco é um cilindro
@@ -81,6 +84,7 @@ export class Floresta {
         if (!d) return;
         this.quantidade -= d.n;
         this.chunks.delete(chave);
+        this.versao++;
     }
 
     /** valor do ruído de regiões em (x, z), na escala de `tamanhoRegioes` */
@@ -116,7 +120,7 @@ export class Floresta {
     }
 
     /** limites de LOD da config, ao quadrado e sempre em ordem crescente (um valor menor que o anterior vira o anterior) */
-    private limitesLOD() {
+    limitesLOD() {
         const l = this.config.arvore.lod;
         const d1 = Math.max(0, l.lod1), d2 = Math.max(d1, l.lod2), d3 = Math.max(d2, l.lod3), max = Math.max(0, l.maxima);
         return { l1: d1 * d1, l2: d2 * d2, l3: d3 * d3, max: max * max };
@@ -233,6 +237,7 @@ export class Floresta {
             }
         }
 
+        this.versao++;
         this.chunks.set(chave, {
             x: x0 + tam * 0.5, z: z0 + tam * 0.5, raio: tam * 0.7072, n: count,
             posicoes: new Float32Array(pos), matrizes: new Float32Array(mats), escalas: new Float32Array(esc),

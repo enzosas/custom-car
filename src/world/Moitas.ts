@@ -52,13 +52,17 @@ export class Moitas {
 
     definirSeed(seed: number) { this.seed = seed >>> 0; this.limpar(); }
 
-    limpar() { this.chunks.clear(); this.quantidade = 0; }
+    limpar() { this.chunks.clear(); this.quantidade = 0; this.versao++; }
+
+    /** muda sempre que um chunk entra ou sai (a seleção guardada deixa de valer) */
+    versao = 0;
 
     remover(chave: string) {
         const d = this.chunks.get(chave);
         if (!d) return;
         this.quantidade -= d.n;
         this.chunks.delete(chave);
+        this.versao++;
     }
 
     /** grupos de 1 a `porGrupo` cartões; `quantidade` é o número de cartões por km² onde a paleta aceita vegetação */
@@ -112,6 +116,7 @@ export class Moitas {
             }
         }
 
+        this.versao++;
         this.chunks.set(chave, {
             x: x0 + tam * 0.5, z: z0 + tam * 0.5, raio: tam * 0.7072, n: count,
             posicoes: new Float32Array(pos), matrizes: new Float32Array(mats), cores: new Float32Array(cores),
