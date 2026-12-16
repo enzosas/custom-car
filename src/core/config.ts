@@ -452,6 +452,11 @@ export const GAME_CONFIG = {
             fatorLinha: 0.5,
             margemLinha: 1.2,        // m
             raioRefLinha: 60.0,      // m
+            evitarVoo: true,         // nas curvas, chega às cristas devagar o bastante para não decolar
+            margemDecolagem: 0.8,    // fração da velocidade em que o carro decolaria numa crista (menos = mais cuidado)
+            raioRetaVoo: 400,        // m: pista com raio maior que isso conta como reta (lá o carro pode voar)
+            puloToleradoCurva: 0.3,  // s: pulinho que o piloto aceita numa curva (0 = nem sair do chão)
+            velMinVooKmh: 50,        // km/h: nem a crista mais forte faz o piloto chegar mais devagar que isso (senão ele não sobe a rampa)
         },
         /** modo drift do piloto: faz as curvas de lado, regulando a aderência com o freio de mão */
         drift: {

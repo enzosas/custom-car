@@ -251,9 +251,79 @@ export class PilotoAutomatico {
             vAlvo = Math.min(vAlvo, Math.max(velMinCurva, cD.fatorVel * gripDrift * 0.5 / Math.max(kVolta, 1e-5)));
         } else if (foraDaPista) vAlvo = Math.min(vAlvo, 3);
 
+        // cristas: o chão é a grade do terreno (triângulos de 15 m), e a cada quina convexa a velocidade vertical do
+        // chão muda de uma vez em v·Δ (Δ = queda da inclinação). Acima do limiar da física o carro decola. Perto de
+        // curvas o piloto chega a cada quina abaixo dessa velocidade (com margem); nas retas ele pode voar
+        if (pConf.evitarVoo !== false) {
+            const vLims = this.limitesDecolagem(estrada, linha, jan.inicio, seg, n, K, fis.gravidade, curva, pConf);
+            let acumR = 0;
+            for (let i = seg; i < n - 1 && acumR <= distMax; ++i) {
+                const vr = vLims[i - seg];
+                if (vr < Infinity) vAlvo = Math.min(vAlvo, Math.sqrt(vr * vr + 2 * aFreio * Math.max(0, acumR - speed * 2)));
+                acumR += len2(sub(xz(linha[i + 1]), xz(linha[i])));
+            }
+        }
+
         const err = vAlvo - speed;
         saida.throttle = err > -0.15 ? 1 : Math.max((err + 0.15) * 4, -1);
         return saida;
+    }
+
+    /** limite de decolagem por ponto da pista (índice global), em m/s; guardado enquanto a pista e o traçado valem */
+    private limiteVoo = new Map<number, number>();
+    private versaoVoo = -1;
+    private chaveVoo = '';
+
+    /**
+     * Velocidade (unidades antigas por frame) em que o carro chega a cada ponto da janela sem decolar; Infinity onde
+     * não há crista ou onde a pista é reta (lá pode voar). Os pontos já calculados ficam guardados.
+     */
+    private limitesDecolagem(estrada: Estrada, linha: { x: number; z: number }[], inicio: number, seg: number, n: number,
+                             K: number, g: number, curva: { x: number; z: number }[],
+                             pConf: { margemDecolagem?: number; raioRetaVoo?: number; puloToleradoCurva?: number; velMinVooKmh?: number }): number[] {
+        const chave = `${pConf.velMinVooKmh}|${pConf.margemDecolagem}|${pConf.raioRetaVoo}|${pConf.puloToleradoCurva}|${this.config.pilotoAutomatico.drift.ligado}|${this.config.estrada.estrada.faixas}`;
+        if (estrada.versao !== this.versaoVoo || chave !== this.chaveVoo) { this.limiteVoo.clear(); this.versaoVoo = estrada.versao; this.chaveVoo = chave; }
+        for (const k of this.limiteVoo.keys()) if (k < inicio + seg - 8) this.limiteVoo.delete(k);
+
+        // limiar da física (Veiculo.atualizarVertical): decola quando o chão "foge" mais que limiarDecolagem num quadro;
+        // a gravidade de um quadro (a 60 Hz) ajuda a segurar. Pulinhos são tolerados: depois da quina o carro sobe
+        // em relação ao chão com o que passou do limiar e fica no ar ~2·excesso/g, então um pulo de T segundos
+        // admite g·T/2 a mais
+        const limiar = FIS.limiarDecolagem + 0.5 * g / 60 + g * Math.max(0, pConf.puloToleradoCurva ?? 0.3) / 2;
+        const margem = clamp(pConf.margemDecolagem ?? 0.8, 0.1, 1.5);
+        const kReta = 1 / Math.max(1, pConf.raioRetaVoo ?? 400);     // 1/m: curvatura acima disso conta como curva
+        const out: number[] = [];
+        for (let i = seg; i < n - 1; ++i) {
+            const gi = inicio + i;
+            let v = this.limiteVoo.get(gi);
+            if (v === undefined) {
+                // curva perto (de 12 m antes até 60 m depois do ponto): onde o carro pousaria ainda virando
+                let kMax = 0;
+                for (let q = Math.max(1, i - 3); q <= Math.min(n - 2, i + 15); q += 2) kMax = Math.max(kMax, curvatura(curva, q) * K);
+                v = Infinity;
+                if (kMax > kReta) {
+                    const ax = linha[i].x / K, az = linha[i].z / K, bx = linha[i + 1].x / K, bz = linha[i + 1].z / K;
+                    const L = Math.hypot(bx - ax, bz - az);
+                    if (L > 1e-3) {
+                        const dx = (bx - ax) / L, dz = (bz - az) / L;
+                        // quina entre as inclinações 2 m antes e 2 m depois, em 4 pontos do trecho (a 1 m: pega ao
+                        // menos 3/4 de qualquer quina)
+                        for (let t = 0; t < L; t += 1) {
+                            const x = ax + dx * t, z = az + dz * t;
+                            const y0 = estrada.alturaChao(x, z);
+                            const ya = estrada.alturaChao(x - dx * 2, z - dz * 2), yd = estrada.alturaChao(x + dx * 2, z + dz * 2);
+                            const quina = (2 * y0 - ya - yd) / 2;   // queda da inclinação (por metro de avanço)
+                            if (quina > 1e-4) v = Math.min(v, margem * limiar / quina);
+                        }
+                    }
+                }
+                // piso: numa crista extrema (rampa íngreme) devagar demais o carro não sobe a rampa e escorrega de volta
+                if (v < Infinity) v = Math.max(v, (pConf.velMinVooKmh ?? 50) / 3.6);
+                this.limiteVoo.set(gi, v);
+            }
+            out.push(v === Infinity ? Infinity : v * K / 60);   // m/s -> unidades antigas por frame
+        }
+        return out;
     }
 
     /** modo drift: 0 na reta, 1 dentro das curvas (suavizado) */

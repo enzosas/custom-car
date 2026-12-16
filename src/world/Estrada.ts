@@ -149,6 +149,10 @@ export class Estrada {
     constructor(private terreno: Terreno, private config = GAME_CONFIG) { this.reiniciar(1); }
 
     get raioPlano() { return this.rp; }
+    /** altura do chão que a física usa em (x, z) (a grade do terreno, com a pista já embutida) */
+    alturaChao(x: number, z: number): number { return this.terreno.obterAlturaMundo(x, z); }
+    /** muda a cada reiniciar (semente nova): quem guarda dados da pista sabe quando jogá-los fora */
+    versao = 0;
     get raioTotal() { return this.rt; }
     get meiaLargura() { return this.hw; }
     /** primeiro e último índice de ponto com cota final (segmentos válidos: de faixaMin a faixaMax-1) */
@@ -157,6 +161,7 @@ export class Estrada {
 
     /** descarta a pista e a recria do zero com a seed (e os parâmetros atuais do config); o terreno precisa já ter a mesma seed */
     reiniciar(seed: number = this.seed) {
+        this.versao++;
         this.seed = (seed >>> 0) || 1;
         const c = this.config.estrada.estrada;
         this.anguloMax = Math.min(Math.max(c.anguloCurva, 0), MAX_ANGULO) * Math.PI / 180;
@@ -273,15 +278,18 @@ export class Estrada {
     }
 
     /** estende a pista (nos dois sentidos) até a parte com cota final cobrir toda a faixa z ∈ [zMin, zMax] */
-    garantirCobertura(zMin: number, zMax: number) {
-        let guarda = 0;
+    garantirCobertura(zMin: number, zMax: number, maxLotes = Infinity): number {
+        let guarda = 0, lotes = 0;
         while ((this.pf.b < this.pf.a || this.pt(this.pf.b).z < zMax) && this.fw.length < MAX_PONTOS && ++guarda < 100000) {
-            this.estender(1, POR_LOTE); this.finalizar();
+            if (lotes >= maxLotes) return lotes;
+            this.estender(1, POR_LOTE); this.finalizar(); lotes++;
         }
         guarda = 0;
         while ((this.pf.b < this.pf.a || this.pt(this.pf.a).z > zMin) && this.bw.length < MAX_PONTOS && ++guarda < 100000) {
-            this.estender(-1, POR_LOTE); this.finalizar();
+            if (lotes >= maxLotes) return lotes;
+            this.estender(-1, POR_LOTE); this.finalizar(); lotes++;
         }
+        return lotes;
     }
 
     /** estende a pista até a parte com cota final cobrir os índices [a, b] */

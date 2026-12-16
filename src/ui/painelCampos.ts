@@ -434,8 +434,15 @@ export const ABAS: AbaDef[] = [
   {
     titulo: 'piloto config', secoes: [
       {
-        titulo: 'parametros', caminho: ['pilotoAutomatico', 'parametros'], campos: [
-        ]
+        titulo: 'cristas e rampas', caminho: ['pilotoAutomatico', 'parametros'], campos: [
+          { nome: 'margemDecolagem', apresentacao: 'velocidade nas cristas', percentual: true, tipo: 'float', min: 0.1, max: 1.5 },
+          { nome: 'puloToleradoCurva', apresentacao: 'pulinho tolerado na curva', unidade: 's', tipo: 'float', min: 0 },
+          { nome: 'raioRetaVoo', apresentacao: 'raio da reta (pode voar)', unidade: 'm', tipo: 'float', min: 50 },
+          { nome: 'velMinVooKmh', apresentacao: 'velocidade minima nas cristas', unidade: 'km/h', tipo: 'float', min: 0 },
+        ],
+        interruptores: [
+          { nome: 'evitarVoo', rotulo: 'nao decolar nas curvas' },
+        ],
       },
       {
         titulo: 'modo drift', caminho: ['pilotoAutomatico', 'drift'], campos: [
